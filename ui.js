@@ -31,6 +31,8 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 #err{color:#ff8a7a;min-height:1.4em}
 #account input{font:inherit;text-align:center;padding:6px 12px;border-radius:8px;border:0;width:200px;user-select:text;-webkit-user-select:text}
 #go:disabled{opacity:.5}
+#rotate{display:none;position:fixed;inset:0;z-index:20;background:#111;align-items:center;justify-content:center;text-align:center;font-size:22px;padding:24px}
+@media (orientation:portrait) and (pointer:coarse){body.playing #rotate{display:flex}}
 @media (max-height:480px){#chars .card{width:96px}.card img,.card .q{width:76px;height:110px}.card .q{line-height:110px}#select{gap:5px}}
 @media (max-height:480px){#menu{gap:3px;line-height:1.5;padding:6px;justify-content:safe center}#menu h1{font-size:22px;margin:0}#menu p{margin:1px 0;font-size:12px;line-height:1.5}#menu button:not(.card){padding:5px 16px;margin:2px;font-size:14px}#who{font-size:12px}}
 </style>`);
@@ -49,4 +51,5 @@ document.body.insertAdjacentHTML("afterbegin", `
 <div><button id="login">ورود</button> <button id="register">ثبت‌نام</button></div><div id="err"></div></div>
 <div id="select"><h2>کاراکترت را انتخاب کن</h2><div id="chars"></div>
 <div>فقط یک بار می‌توانی انتخاب کنی</div><button id="go" disabled>بزن بریم</button></div></div>
+<div id="rotate">📱↻<br>گوشی را افقی بگیر</div>
 `);
