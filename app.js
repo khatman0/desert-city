@@ -1428,6 +1428,24 @@
       box2(2.8, 0.4, 2.8, 10252624, x, h + 5.2, z);
     }
   }
+  var HOSPITAL = { i: 2, j: 0, x: 110, z: 12 };
+  function hospital(cx, cz) {
+    const WHITE2 = 16053488, RED = 14036783, GLASS = 3104115, bz = cz + 4, front2 = bz - 7;
+    box2(26, 9, 14, WHITE2, cx, 4.5, bz);
+    solid(cx, bz, 26, 14, 9);
+    box2(26.4, 0.5, 14.4, RED, cx, 9.25, bz);
+    for (const y of [2.6, 6.2]) for (const u of [-10, -6.5, 6.5, 10]) box2(2.2, 1.8, 0.12, GLASS, cx + u, y, front2 - 0.05);
+    box2(3.6, 3, 0.14, GLASS, cx, 1.5, front2 - 0.06);
+    box2(6, 0.3, 2.4, RED, cx, 3.4, front2 - 1.2);
+    box2(3.2, 0.9, 0.2, RED, cx, 6.4, front2 - 0.1);
+    box2(0.9, 3.2, 0.2, RED, cx, 6.4, front2 - 0.12);
+    box2(7, 0.05, 9, 14209216, cx, 0.06, front2 - 4.5);
+    const sign = nameTag("بیمارستان");
+    sign.material.depthTest = true;
+    sign.scale.multiplyScalar(5);
+    sign.position.set(cx, 10.8, front2);
+    scene.add(sign);
+  }
   var HOME_BLOCKS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
   var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
   var api = { THREE: THREE5, add, box: box2, solid, disc, rnd, pick };
@@ -1435,7 +1453,8 @@
   var doors = [];
   for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
-    if (i === 0 && j === 0) {
+    if (i === HOSPITAL.i && j === HOSPITAL.j) hospital(cx, cz);
+    else if (i === 0 && j === 0) {
       disc(15, 7314261, cx, 0.02, cz);
       add(new THREE5.CylinderGeometry(5, 5.4, 0.8, 16), 14209216, cx, 0.4, cz);
       add(new THREE5.CylinderGeometry(4.4, 4.4, 0.1, 16), 4961238, cx, 0.82, cz);
@@ -1618,7 +1637,7 @@
   var hero = new THREE5.Group();
   var tag = null;
   scene.add(hero);
-  var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null };
+  var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null, hp: 100, safe: 0, dead: 0 };
   var parked = [null, makeCar(14725434, -4.9, -30, 0), makeCar(15658734, 70, 4.9, Math.PI / 2), makeCar(9318235, -90, -39.1, Math.PI / 2), makeCar(3050327, 4.9, -104, Math.PI)];
   parked.push(makeCar(2060210, 303.1, 22, 0), makeCar(14277081, -172, 136.9, Math.PI / 2));
   if (window.CARS) {
@@ -1879,7 +1898,7 @@
         body.position.y += (y - body.position.y) * k;
         body.position.z += (z - body.position.z) * k;
         body.rotation.y += Math.atan2(Math.sin(yaw - body.rotation.y), Math.cos(yaw - body.rotation.y)) * k;
-      }
+      } else if (Math.hypot(x - body.position.x, z - body.position.z) > 30) body.position.set(x, y, z);
       if (o.car) o.g.position.copy(body.position);
       else {
         o.phase += dt * 9;
@@ -1895,6 +1914,10 @@
     scene.add(hero);
     tag = nameTag(user.name);
     scene.add(tag);
+    try {
+      P.hp = Number(localStorage.getItem(hpKey())) || 100;
+    } catch {
+    }
     myHome = homes.length ? homes[(user.house || 0) % homes.length] : null;
     showHomes();
     if (online) setInterval(showHomes, 3e4);
@@ -2004,8 +2027,68 @@
     c.g.position.y = Math.max(groundH(x, z), (f + b) / 2);
     c.g.rotation.set(Math.atan2(b - f, 2.8), c.yaw, Math.atan2(r - l, 2));
   }
+  var hpKey = () => "desertcity.hp." + (user?.name || "");
+  var saveHp = () => {
+    try {
+      localStorage.setItem(hpKey(), Math.ceil(P.hp));
+    } catch {
+    }
+  };
+  function damage(n) {
+    P.hp = Math.max(0, P.hp - n);
+    P.safe = 1.5;
+    saveHp();
+    if (P.hp > 0) return say(`ماشین بهت زد! ${n.toLocaleString("fa")}- جان`);
+    P.dead = 3.5;
+    hero.rotation.x = -Math.PI / 2;
+    $("dead").style.display = "flex";
+    if (M2.carrying) {
+      M2.carrying = false;
+      nextTarget();
+    }
+  }
+  function revive() {
+    P.dead = 0;
+    P.hp = 100;
+    P.safe = 3;
+    saveHp();
+    P.x = HOSPITAL.x;
+    P.z = HOSPITAL.z;
+    P.y = groundH(P.x, P.z);
+    P.vy = 0;
+    P.yaw = Math.PI;
+    camYaw = Math.PI;
+    hero.rotation.x = 0;
+    $("dead").style.display = "none";
+    say("در بیمارستان درمان شدی");
+  }
+  function updateHealth(dt) {
+    P.safe -= dt;
+    if (P.dead > 0) return;
+    if (!P.car && P.hp < 100 && Math.hypot(P.x - HOSPITAL.x, P.z - HOSPITAL.z) < 6) {
+      P.hp = Math.min(100, P.hp + 25 * dt);
+      saveHp();
+    }
+    if (P.car || P.safe > 0) return;
+    const moving = traffic.map((c) => [c, c.drive?.v || 0]);
+    if (net) {
+      for (const o of net.others.values()) if (o.car) moving.push([o.car, o.target[5]]);
+    }
+    for (const [c, v] of moving) {
+      if (v < 2 || Math.abs(c.g.position.y - P.y) > 1.6) continue;
+      const dx = P.x - c.g.position.x, dz = P.z - c.g.position.z, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+      if (Math.abs(ahead) > 2.6 || Math.abs(side) > 1.3) continue;
+      const push = side < 0 ? -1.6 : 1.6, x = P.x + fz * push, z = P.z - fx * push;
+      if (!collide(x, z, 0.45, P.y)) {
+        P.x = x;
+        P.z = z;
+      }
+      return damage(Math.min(100, Math.round(v * 4)));
+    }
+  }
   function useCar() {
-    if (paused) return;
+    if (paused || P.dead > 0) return;
     if (P.car) {
       const c = P.car;
       if (Math.abs(c.v) > 4) return say("اول سرعت را کم کن");
@@ -2077,7 +2160,9 @@
     if (!ty && Math.abs(I.y) < 0.05) I.y = 0;
     const fwd = I.y, side = I.x;
     idle += dt;
-    if (P.car) {
+    if (P.dead > 0) {
+      if ((P.dead -= dt) <= 0) revive();
+    } else if (P.car) {
       const c = P.car, max = keys.ShiftLeft || keys.ShiftRight ? 34 : 24;
       c.v += fwd * (fwd * c.v < 0 ? 34 : 14) * dt;
       if (!fwd) c.v *= Math.pow(0.4, dt);
@@ -2138,6 +2223,7 @@
     if (tag) tag.position.set(P.x, P.y + (P.car ? 2.3 : 2.15), P.z);
     moveOthers(dt);
     updateTraffic(dt);
+    updateHealth(dt);
     life.update(dt, P, traffic);
     for (const n of life.outdoors()) {
       if (n.down > 0 || !P.car || Math.abs(P.car.v) <= 5 || Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) >= 2.3) continue;
@@ -2146,6 +2232,7 @@
       M2.money = Math.max(0, M2.money - 50);
       say("مراقب عابرها باش! ۵۰- سکه");
     }
+    if (P.dead > 0) return;
     if (M2.carrying) {
       M2.time -= dt;
       if (M2.time <= 0) {
@@ -2204,6 +2291,10 @@
     $("car").style.display = near && !paused ? "block" : "none";
     const label = (P.car ? "پیاده شو" : "سوار شو") + (touch ? "" : " (F)");
     if ($("car").textContent !== label) $("car").textContent = label;
+    const hp = Math.ceil(P.hp);
+    $("hpText").textContent = hp.toLocaleString("fa");
+    $("hp").style.width = hp + "%";
+    $("hp").style.background = hp > 50 ? "#4cd964" : hp > 25 ? "#ffcc00" : "#ff3b30";
     $("money").textContent = M2.money.toLocaleString("fa");
     $("done").textContent = M2.done.toLocaleString("fa");
     const dist = Math.round(Math.hypot(marker.position.x - P.x, marker.position.z - P.z)).toLocaleString("fa");
@@ -2248,6 +2339,10 @@
     };
     for (const c of parked) dot(c.g.position.x, c.g.position.z, "#4aa3ff", 4);
     if (myHome) dot(myHome.x, myHome.z, "#5fe08a", 6);
+    dot(HOSPITAL.x, HOSPITAL.z, "#fff", 7);
+    map.fillStyle = "#d62f2f";
+    map.fillRect(HOSPITAL.x - 5, HOSPITAL.z - 1.5, 10, 3);
+    map.fillRect(HOSPITAL.x - 1.5, HOSPITAL.z - 5, 3, 10);
     map.restore();
     const a = camYaw - Math.PI, dx = (marker.position.x - P.x) * 0.8, dz = (marker.position.z - P.z) * 0.8;
     let mx = dx * Math.cos(a) - dz * Math.sin(a), my = dx * Math.sin(a) + dz * Math.cos(a);
@@ -2272,7 +2367,7 @@
     showLights();
     renderer.render(scene, camera);
   });
-  window.__game = { get net() {
+  window.__game = { traffic, damage, get net() {
     return net;
   }, people: life.people, camera, scene, get hero() {
     return hero;
