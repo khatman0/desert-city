@@ -346,9 +346,9 @@
     g.updateMatrixWorld(true);
     mesh2.bind(new THREE3.Skeleton(bones));
     mesh2.boundingSphere = new THREE3.Sphere(new THREE3.Vector3(0, 1, 0), 1.5);
-    const at = (n) => new THREE3.Vector3(...d.bones.find((b) => b.n === n).at);
+    const at2 = (n) => new THREE3.Vector3(...d.bones.find((b) => b.n === n).at);
     g.arms = ["l", "r"].map((side) => {
-      const shoulder = at("upperarm_" + side), elbow = at("lowerarm_" + side), hand = at("hand_" + side);
+      const shoulder = at2("upperarm_" + side), elbow = at2("lowerarm_" + side), hand = at2("hand_" + side);
       const out = Math.sign(hand.x - shoulder.x);
       const turn = (from, to) => new THREE3.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
       const upper = turn(elbow.clone().sub(shoulder), new THREE3.Vector3(out * 0.14, -1, 0));
@@ -357,7 +357,7 @@
     });
     g.legs = ["l", "r"].map((side) => {
       if (!d.stance) return 0;
-      const hip = at("thigh_" + side), foot = at("foot_" + side), x = foot.x - hip.x;
+      const hip = at2("thigh_" + side), foot = at2("foot_" + side), x = foot.x - hip.x;
       return -Math.atan2(x, hip.y - foot.y) + Math.sign(x) * 0.03;
     });
     g.rig = rig;
@@ -583,9 +583,9 @@
     } catch {
     }
   }
-  async function call(path, body) {
+  async function call(path2, body) {
     try {
-      const r = await fetch("/api/" + path, { method: "POST", headers: token ? { authorization: "Bearer " + token } : {}, body: JSON.stringify(body || {}) });
+      const r = await fetch("/api/" + path2, { method: "POST", headers: token ? { authorization: "Bearer " + token } : {}, body: JSON.stringify(body || {}) });
       const data = await r.json();
       if (data.taken) {
         taken.clear();
@@ -740,6 +740,474 @@
     } };
   }
 
+  // traffic.js
+  var LANE = 2.2;
+  var CURB = 4.9;
+  var STOP = 9;
+  function createRoads(cities, BLOCK2) {
+    const nodes = /* @__PURE__ */ new Map();
+    const key = (x, z) => x + "," + z;
+    const node = (x, z) => nodes.get(key(x, z)) || nodes.set(key(x, z), { x, z, next: [], owner: null, since: 0 }).get(key(x, z));
+    const link = (a, b) => {
+      a.next.push(b);
+      b.next.push(a);
+    };
+    for (const c of cities) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+      const n = node(c.ox + i * BLOCK2, j * BLOCK2);
+      n.lit = !!c.lights;
+      if (i > c.i0) link(n, node(n.x - BLOCK2, n.z));
+      if (j > c.j0) link(n, node(n.x, n.z - BLOCK2));
+    }
+    link(node(cities[0].x1, 0), node(cities[1].x0, 0));
+    for (const n of nodes.values()) n.lit = n.lit && n.next.length > 2;
+    return { nodes: [...nodes.values()], node };
+  }
+  function lights() {
+    const t = Date.now() / 1e3 % 24;
+    const phase = (from) => {
+      const u = (t - from + 24) % 24;
+      return u < 9 ? "g" : u < 11 ? "y" : "r";
+    };
+    return { ns: phase(0), ew: phase(12), left: (ns) => {
+      const u = (t - (ns ? 0 : 12) + 24) % 24;
+      return u < 9 ? 9 - u : 0;
+    } };
+  }
+  var dir = (a, b) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: (b.x - a.x) / l, z: (b.z - a.z) / l };
+  };
+  var at = (n, d, f, r) => ({ x: n.x + d.x * f - d.z * r, z: n.z + d.z * f + d.x * r });
+  function curbSpot(a, b, f) {
+    const d = dir(a, b);
+    return { ...at(a, d, f, CURB), yaw: Math.atan2(d.x, d.z), a, b, f };
+  }
+  function path(points) {
+    const len = [0];
+    for (let i = 1; i < points.length; i++) len.push(len[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
+    return { points, len, total: len[len.length - 1] };
+  }
+  function sample(p, s) {
+    let i = 1;
+    while (i < p.points.length - 1 && p.len[i] < s) i++;
+    const a = p.points[i - 1], b = p.points[i], l = p.len[i] - p.len[i - 1] || 1, t = (s - p.len[i - 1]) / l;
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l };
+  }
+  var pickNext = (from, here) => {
+    const c = here.next.filter((n) => n !== from);
+    return c.length ? c[Math.floor(Math.random() * c.length)] : from;
+  };
+  function route(from, to, avoid) {
+    const prev = /* @__PURE__ */ new Map([[from, null]]), queue = [from];
+    for (const n of queue) {
+      if (n === to) break;
+      for (const m of n.next) if (!prev.has(m) && !(n === from && m === avoid)) {
+        prev.set(m, n);
+        queue.push(m);
+      }
+    }
+    const out = [];
+    for (let n = to; n && n !== from; n = prev.get(n)) out.unshift(n);
+    return out;
+  }
+  function leg(car, from, to) {
+    const d = dir(from, to), start = car.lead || at(from, d, STOP, LANE);
+    const drive = car.drive;
+    drive.from = from;
+    drive.to = to;
+    drive.turned = false;
+    const goal = drive.goal;
+    if (goal && goal.a === from && goal.b === to && !drive.plan.length) {
+      const pts2 = [start];
+      if (goal.f > 14) pts2.push(at(from, d, goal.f - 6, LANE));
+      pts2.push({ x: goal.x, z: goal.z });
+      drive.path = path(pts2);
+      drive.stopAt = null;
+      drive.after = null;
+      car.lead = null;
+      return;
+    }
+    const end = at(to, d, -STOP, LANE);
+    let next = drive.plan.shift();
+    if (!next && goal) {
+      if (to === goal.a && from !== goal.b) next = goal.b;
+      else {
+        drive.plan = route(to, goal.a, from);
+        next = drive.plan.shift();
+      }
+    }
+    next ||= pickNext(from, to);
+    const d2 = dir(to, next), entry = at(to, d2, STOP, LANE);
+    let c;
+    if (Math.abs(d.x * d2.x + d.z * d2.z) > 0.9) c = { x: (end.x + entry.x) / 2, z: (end.z + entry.z) / 2 };
+    else c = d.x ? { x: entry.x, z: end.z } : { x: end.x, z: entry.z };
+    const pts = [start, end];
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8, u = 1 - t;
+      pts.push({ x: u * u * end.x + 2 * u * t * c.x + t * t * entry.x, z: u * u * end.z + 2 * u * t * c.z + t * t * entry.z });
+    }
+    drive.path = path(pts);
+    drive.stopAt = Math.hypot(end.x - start.x, end.z - start.z);
+    drive.axis = d.x ? "ew" : "ns";
+    drive.after = next;
+    car.lead = entry;
+  }
+  function startCruise(car, from, to, speed) {
+    car.lead = null;
+    car.drive = { s: 0, v: 0, o: 0, wait: 0, ghost: 0, cruise: speed, plan: [], goal: null };
+    leg(car, from, to);
+    const p = sample(car.drive.path, 0);
+    car.g.position.set(p.x, 0, p.z);
+    car.yaw = Math.atan2(p.dx, p.dz);
+  }
+  function driveTo(car, goal, done) {
+    const spot = car.spot, d = dir(spot.a, spot.b), span = Math.hypot(spot.b.x - spot.a.x, spot.b.z - spot.a.z);
+    const first = route(spot.b, goal.a, spot.a);
+    car.drive = { s: 0, v: 0, o: 0, wait: 0, ghost: 0, cruise: 8, plan: first.slice(), goal, done };
+    car.lead = { x: car.g.position.x, z: car.g.position.z };
+    const out = at(spot.a, d, Math.min(spot.f + 7, span - STOP - 1), LANE);
+    leg(car, spot.a, spot.b);
+    if (car.drive.stopAt != null) {
+      const pts = car.drive.path.points;
+      pts.splice(1, 0, out);
+      car.drive.path = path(pts);
+      car.drive.stopAt = car.drive.path.len[2];
+    }
+    car.spot = null;
+  }
+  function driveCar(car, others, dt, now) {
+    const d = car.drive, L = lights();
+    d.ghost -= dt;
+    const nearest = (offset, from, to, stillOnly) => {
+      let best = null;
+      for (let k = from; k <= to; k += 1) {
+        const p2 = sample(d.path, Math.max(0, Math.min(d.path.total, d.s + k)));
+        const x = p2.x + p2.dz * offset, z = p2.z - p2.dx * offset;
+        for (const o of others) {
+          if (o.car === car || stillOnly && !o.still || d.ghost > 0 && o.car) continue;
+          if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.car ? 4.4 : 2)) return { k, o };
+        }
+        if (best) break;
+      }
+      return best;
+    };
+    let target = d.cruise;
+    const hit = nearest(d.o, 3, 10);
+    if (hit) target = Math.max(0, (hit.k - 4.2) * 1.6);
+    if (hit && hit.o.still && d.v < 1) d.wait += dt;
+    else if (d.v > 2) d.wait = 0;
+    if (!d.passing && d.wait > 1.2 && !nearest(3.6, 1, 16)) d.passing = true;
+    if (d.passing && !nearest(0, -5, 11, true)) d.passing = false;
+    const want = d.passing ? 3.6 : 0;
+    d.o += Math.max(-3 * dt, Math.min(3 * dt, want - d.o));
+    if (d.passing) target = Math.min(target || 3, 5);
+    if (d.stopAt != null) {
+      const gap = d.stopAt - d.s - 2.3, node = d.to;
+      const red = node.lit && L[d.axis] !== "g";
+      if (red && gap > -0.6 && (L[d.axis] === "r" || gap > 3)) target = Math.min(target, Math.max(0, gap * 1.5));
+      else if (gap < 4) {
+        if (!node.owner || node.owner === car || now - node.since > 7) {
+          if (node.owner !== car) node.since = now;
+          node.owner = car;
+        } else target = Math.min(target, Math.max(0, gap * 1.5));
+      }
+    } else target = Math.min(target, Math.max(1.5, (d.path.total - d.s) * 0.9));
+    d.v += Math.max(-14 * dt, Math.min(5 * dt, target - d.v));
+    if (d.v < 0.05) d.v = 0;
+    if (d.v < 0.2 && !(d.to.lit && L[d.axis] !== "g")) {
+      d.stuck = (d.stuck || 0) + dt;
+      if (d.stuck > 14) {
+        d.ghost = 3;
+        d.stuck = 0;
+      }
+    } else d.stuck = 0;
+    d.s += d.v * dt;
+    if (d.s >= d.path.total) {
+      if (d.stopAt == null) {
+        const goal = d.goal, done = d.done;
+        release(car);
+        car.g.position.x = goal.x;
+        car.g.position.z = goal.z;
+        car.yaw = goal.yaw;
+        car.spot = goal;
+        car.drive = null;
+        done?.();
+        return;
+      }
+      d.s -= d.path.total;
+      release(car);
+      leg(car, d.to, d.after);
+    }
+    const p = sample(d.path, d.s);
+    car.g.position.x = p.x + p.dz * d.o;
+    car.g.position.z = p.z - p.dx * d.o;
+    const yaw = Math.atan2(p.dx, p.dz);
+    car.yaw += Math.atan2(Math.sin(yaw - car.yaw), Math.cos(yaw - car.yaw)) * Math.min(1, dt * 10);
+    for (const w of car.wheels) w.spin.rotation.x += d.v * dt / (car.radius || 0.36);
+  }
+  function release(car) {
+    if (car.drive?.to.owner === car) car.drive.to.owner = null;
+  }
+
+  // life.js
+  var rand = (a, b) => a + Math.random() * (b - a);
+  var any = (list) => list[Math.floor(Math.random() * list.length)];
+  function createLife({ THREE: THREE6, scene: scene2, BLOCK: BLOCK2, cities, roads: roads2, doors: doors2, cars, spawnNPC: spawnNPC2, pose: pose2, gesture: gesture2, nameTag: nameTag2, mat: mat2 }) {
+    const IN = 7;
+    const corner = (c, i, j, u, v) => ({ c, i, j, u, v, x: c.ox + i * BLOCK2 + (u ? BLOCK2 - IN : IN), z: j * BLOCK2 + (v ? BLOCK2 - IN : IN) });
+    const id2 = (n) => `${cities.indexOf(n.c)},${n.i},${n.j},${n.u},${n.v}`;
+    function near(n) {
+      const out = [corner(n.c, n.i, n.j, 1 - n.u, n.v), corner(n.c, n.i, n.j, n.u, 1 - n.v)];
+      const i = n.i + (n.u ? 1 : -1), j = n.j + (n.v ? 1 : -1);
+      if (i >= n.c.i0 && i < n.c.i1) out.push(Object.assign(corner(n.c, i, n.j, 1 - n.u, n.v), { cross: "ns" }));
+      if (j >= n.c.j0 && j < n.c.j1) out.push(Object.assign(corner(n.c, n.i, j, n.u, 1 - n.v), { cross: "ew" }));
+      return out;
+    }
+    function find(from, goals) {
+      const want = new Set(goals.map(id2)), prev = /* @__PURE__ */ new Map([[id2(from), null]]), queue = [from];
+      for (const n of queue) {
+        if (want.has(id2(n))) {
+          const out = [];
+          for (let m = n; m !== from; m = prev.get(id2(m))) out.unshift(m);
+          return out;
+        }
+        for (const m of near(n)) if (!prev.has(id2(m))) {
+          prev.set(id2(m), n);
+          queue.push(m);
+        }
+      }
+      return [];
+    }
+    const blockOf = (x, z) => {
+      const c = x > 220 ? cities[1] : cities[0], clamp = (v, a, b) => Math.max(a, Math.min(b - 1, v));
+      return { c, i: clamp(Math.floor((x - c.ox) / BLOCK2), c.i0, c.i1), j: clamp(Math.floor(z / BLOCK2), c.j0, c.j1) };
+    };
+    const nearestCorner = (x, z) => {
+      const b = blockOf(x, z);
+      return corner(b.c, b.i, b.j, x > b.c.ox + (b.i + 0.5) * BLOCK2 ? 1 : 0, z > (b.j + 0.5) * BLOCK2 ? 1 : 0);
+    };
+    function walkTo(p, x, z) {
+      const from = nearestCorner(p.g.position.x, p.g.position.z), b = blockOf(x, z);
+      const cx = b.c.ox + (b.i + 0.5) * BLOCK2, cz = (b.j + 0.5) * BLOCK2;
+      const alongX = Math.abs(z - cz) > Math.abs(x - cx);
+      const ends = [0, 1].map((k) => alongX ? corner(b.c, b.i, b.j, k, z > cz ? 1 : 0) : corner(b.c, b.i, b.j, x > cx ? 1 : 0, k));
+      return [from, ...find(from, ends), { x, z }];
+    }
+    const people = [];
+    const stick2 = (len, color, x, y, z, tilt, head) => {
+      const g = new THREE6.Group(), rod = new THREE6.Mesh(new THREE6.BoxGeometry(0.05, len, 0.05), mat2(9067058));
+      g.add(rod);
+      if (head) {
+        const h = new THREE6.Mesh(new THREE6.BoxGeometry(...head), mat2(color));
+        h.position.y = -len / 2;
+        g.add(h);
+      }
+      g.position.set(x, y, z);
+      g.rotation.x = tilt;
+      return g;
+    };
+    function add2(job, label, x, z, extra = {}) {
+      const g = spawnNPC2(people.length);
+      scene2.add(g);
+      g.position.set(x, 0, z);
+      const tag2 = nameTag2(label);
+      tag2.visible = false;
+      scene2.add(tag2);
+      const p = { g, tag: tag2, job, way: [], speed: rand(1.2, 1.5), t: rand(0, 6), timer: rand(1, 6), state: "idle", down: 0, ...extra };
+      people.push(p);
+      return p;
+    }
+    const doorsIn = (c) => doors2.filter((d) => d.city === c);
+    const goHome = (p, door) => {
+      p.door = door;
+      p.way = [...walkTo(p, door.sx, door.sz), { x: door.x, z: door.z }];
+      p.state = "walk";
+    };
+    const spots = [];
+    for (const a of roads2.nodes) for (const b of a.next) if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === BLOCK2 && a.z !== 0) spots.push([a, b]);
+    const freeSpot = (city, old) => {
+      for (let n = 0; n < 40; n++) {
+        const [a, b] = any(spots), s = curbSpot(a, b, rand(17, 27));
+        if ((s.x > 220 ? cities[1] : cities[0]) !== city) continue;
+        if (old && (a === old.a && b === old.b || a === old.b && b === old.a)) continue;
+        if (cars.list.every((c) => Math.hypot(c.g.position.x - s.x, c.g.position.z - s.z) > 7 && (!c.drive?.goal || Math.hypot(c.drive.goal.x - s.x, c.drive.goal.z - s.z) > 7))) return s;
+      }
+    };
+    const PAINT = [2976991, 15921906, 2238513, 11680328, 4165471, 14719789, 8085159, 9214629];
+    for (let k = 0; k < 8; k++) {
+      const home = cities[k < 5 ? 0 : 1], s = freeSpot(home);
+      if (!s) continue;
+      const car = cars.make(PAINT[k], s.x, s.z, s.yaw);
+      car.spot = s;
+      const p = add2("driver", k % 2 ? "راننده‌ی تاکسی" : "کارمند", 0, 0, { car });
+      p.g.position.set(beside(car).x, 0, beside(car).z);
+      car.owner = p;
+    }
+    function beside(car) {
+      const d = 2.2;
+      return { x: car.g.position.x - Math.cos(car.yaw) * d, z: car.g.position.z + Math.sin(car.yaw) * d };
+    }
+    for (let k = 0; k < 6; k++) {
+      const d = any(doorsIn(cities[k < 4 ? 0 : 1]));
+      add2("resident", "اهل محل", d.sx, d.sz, { home: true });
+    }
+    for (let k = 0; k < 3; k++) {
+      const d = any(doorsIn(cities[1]));
+      const p = add2("shop", "مغازه‌دار", d.sx, d.sz, { post: d });
+      p.door = d;
+    }
+    for (let k = 0; k < 2; k++) {
+      const c = cities[k], n = corner(c, c.i0 + 3, k ? 0 : 1, 0, 0), p = add2("sweep", "رفتگر", n.x, n.z, { speed: 0.55 });
+      p.g.add(stick2(1.3, 13214011, 0.12, 0.75, 0.55, -0.6, [0.45, 0.22, 0.12]));
+    }
+    for (let k = 0; k < 2; k++) {
+      const c = cities[k], n = corner(c, c.i0 + 1 + k, 0, 1, 1);
+      add2("jog", "ورزشکار", n.x, n.z, { speed: 3.4 });
+    }
+    const still = (job, label, x, z, yaw) => {
+      const p = add2(job, label, x, z);
+      p.g.rotation.y = yaw;
+      return p;
+    };
+    for (const [x, z] of [[-37, 51.5], [-34, 51.5]]) still("build", "بنّا", x, z, 0).g.add(stick2(0.45, 5593696, 0.28, 1.05, 0.45, 1.2, [0.2, 0.12, 0.12]));
+    for (const [x, z] of [[36.3, 24], [316.2, 26]]) still("sell", "میوه‌فروش", x, z, -Math.PI / 2);
+    still("garden", "باغبان", 31, 31, -2.4).g.add(stick2(0.7, 2858138, 0.25, 0.9, 0.4, 1.3, [0.25, 0.25, 0.25]));
+    function step(p, dt, traffic2) {
+      const to = p.way[0];
+      if (!to) return true;
+      if (to.cross) {
+        const L = lights(), far = Math.hypot(to.x - p.g.position.x, to.z - p.g.position.z) > 12;
+        if (far && !p.crossing) {
+          const ok = to.c.lights ? L.left(to.cross === "ew") > 4 : !traffic2.some((c) => c.drive?.v > 1 && Math.hypot(c.g.position.x - (p.g.position.x + to.x) / 2, c.g.position.z - (p.g.position.z + to.z) / 2) < 11);
+          if (!ok) {
+            p.waiting = true;
+            return false;
+          }
+          p.crossing = true;
+        }
+      }
+      p.waiting = false;
+      const dx = to.x - p.g.position.x, dz = to.z - p.g.position.z, d = Math.hypot(dx, dz), v = p.speed * (p.crossing ? 1.8 : 1);
+      if (d < v * dt + 0.05) {
+        p.g.position.x = to.x;
+        p.g.position.z = to.z;
+        p.way.shift();
+        p.crossing = false;
+        return !p.way.length;
+      }
+      p.g.position.x += dx / d * v * dt;
+      p.g.position.z += dz / d * v * dt;
+      p.g.rotation.y = Math.atan2(dx, dz);
+      p.moving = true;
+      return false;
+    }
+    function think(p, dt, traffic2) {
+      p.timer -= dt;
+      const arrived = p.state === "walk" || p.state === "to-car" ? step(p, dt, traffic2) : false;
+      if (p.job === "driver") {
+        const car = p.car;
+        if (car && car.owner !== p) p.car = null;
+        if (p.state === "idle" && p.timer < 0) {
+          if (p.car) {
+            const b = beside(p.car);
+            p.way = walkTo(p, b.x, b.z);
+            p.state = "to-car";
+          } else goHome(p, any(doorsIn(blockOf(p.g.position.x, p.g.position.z).c)));
+        } else if (p.state === "to-car" && arrived) {
+          const goal = p.car && freeSpot(Math.random() < 0.6 ? blockOf(p.car.spot.x, p.car.spot.z).c : any(cities), p.car.spot);
+          if (!goal) {
+            p.state = "idle";
+            p.timer = 4;
+            return;
+          }
+          p.state = "drive";
+          driveTo(p.car, goal, () => {
+            const b = beside(p.car);
+            p.g.position.set(b.x, 0, b.z);
+            const c = blockOf(b.x, b.z).c;
+            goHome(p, [...doorsIn(c)].sort((m, n) => Math.hypot(m.x - b.x, m.z - b.z) - Math.hypot(n.x - b.x, n.z - b.z))[Math.floor(rand(0, 4))]);
+          });
+        } else if (p.state === "walk" && arrived) {
+          if (p.leaving) {
+            p.leaving = false;
+            p.state = "idle";
+            p.timer = 1;
+          } else {
+            p.state = "inside";
+            p.timer = rand(8, 20);
+          }
+        } else if (p.state === "inside" && p.timer < 0) {
+          p.way = [{ x: p.door.sx, z: p.door.sz }];
+          p.state = "walk";
+          p.leaving = true;
+        }
+      } else if (p.job === "resident") {
+        if (p.state === "idle" && p.timer < 0) goHome(p, any(doorsIn(blockOf(p.g.position.x, p.g.position.z).c)));
+        else if (p.state === "walk" && arrived) {
+          if (p.leaving) {
+            p.leaving = false;
+            p.state = "idle";
+            p.timer = 1;
+          } else {
+            p.state = "inside";
+            p.timer = rand(10, 30);
+          }
+        } else if (p.state === "inside" && p.timer < 0) {
+          p.way = [{ x: p.door.sx, z: p.door.sz }];
+          p.state = "walk";
+          p.leaving = true;
+        }
+      } else if (p.job === "shop") {
+        if (p.state === "idle" && p.timer < 0) {
+          p.way = [{ x: p.door.x, z: p.door.z }];
+          p.state = "walk";
+          p.inward = true;
+        } else if (p.state === "walk" && arrived) {
+          if (p.inward) {
+            p.state = "inside";
+            p.timer = rand(6, 12);
+          } else {
+            p.state = "idle";
+            p.timer = rand(15, 30);
+            p.g.rotation.y = 0;
+          }
+        } else if (p.state === "inside" && p.timer < 0) {
+          p.way = [{ x: p.door.sx, z: p.door.sz }];
+          p.state = "walk";
+          p.inward = false;
+        }
+      } else if (p.job === "sweep" || p.job === "jog") {
+        if (p.state === "idle") {
+          p.way = [any(near(nearestCorner(p.g.position.x, p.g.position.z)))];
+          p.state = "walk";
+        } else if (arrived) p.state = "idle";
+      }
+    }
+    function update2(dt, player, traffic2) {
+      for (const p of people) {
+        const g = p.g, hidden = p.state === "inside" || p.state === "drive";
+        if (p.down > 0) {
+          p.down -= dt;
+          if (p.down <= 0) g.rotation.x = 0;
+          continue;
+        }
+        p.moving = false;
+        think(p, dt, traffic2);
+        const d = Math.hypot(g.position.x - player.x, g.position.z - player.z);
+        g.visible = !(p.state === "inside" || p.state === "drive") && d < 120;
+        p.tag.visible = g.visible && d < 9;
+        p.tag.position.set(g.position.x, g.position.y + 2.05, g.position.z);
+        if (!g.visible || d > 70) continue;
+        p.t += dt * (p.job === "jog" ? 9 : 4.5);
+        pose2(g, p.t, p.moving ? p.job === "jog" ? 0.95 : 0.6 : 0);
+        if (!p.moving && (p.job === "build" || p.job === "sell" || p.job === "garden" || p.job === "shop" && p.state === "idle")) gesture2(g, p.t, p.job);
+        if (p.job === "sweep") gesture2(g, p.t, "sweep");
+      }
+    }
+    const outdoors = () => people.filter((p) => p.state !== "inside" && p.state !== "drive");
+    return { people, update: update2, outdoors, beside };
+  }
+
   // game.js
   var import_BufferGeometryUtils = __toESM(require_BufferGeometryUtils());
   var $ = (id2) => document.getElementById(id2);
@@ -783,8 +1251,18 @@
   var disc = (r, c, x, y, z) => add(new THREE5.CylinderGeometry(r, r, 0.04, 24), c, x, y, z);
   var BLOCK = 44;
   var ROAD = 12;
-  var N = 3;
-  var EDGE = N * BLOCK;
+  var CITY_A = { ox: 0, i0: -5, i1: 3, j0: -3, j1: 5 };
+  var CITY_B = { ox: 308, i0: 0, i1: 5, j0: -3, j1: 3, lights: true };
+  var CITIES = [CITY_A, CITY_B];
+  for (const c of CITIES) Object.assign(c, { x0: c.ox + c.i0 * BLOCK, x1: c.ox + c.i1 * BLOCK, z0: c.j0 * BLOCK, z1: c.j1 * BLOCK });
+  var FLAT = [...CITIES, { x0: -22, x1: 22, z0: -200, z1: -132 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
+  var outside = (x, z) => Math.min(...FLAT.map((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))));
+  var RIVER_HALF = 34;
+  var WATER_Y = -1.6;
+  var BRIDGE = { x0: 168, x1: 272, half: 7, rise: 4.5 };
+  var riverX = (z) => 220 + 70 * Math.sin((Math.abs(z) - 260) * 8e-3) * Math.max(0, Math.min(1, (Math.abs(z) - 260) / 200));
+  var deckY = (x) => BRIDGE.rise * Math.sin(Math.PI * (x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0));
+  var onBridge = (x, z) => x > BRIDGE.x0 && x < BRIDGE.x1 && Math.abs(z) < BRIDGE.half;
   var LIMIT = 760;
   var SIZE = 1600;
   var SEG = 200;
@@ -796,12 +1274,14 @@
   };
   for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) {
     const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2;
-    const out = Math.max(Math.abs(x), Math.abs(z + 30) - 30);
     const dunes = 7 + 5 * Math.sin(x * 0.028 + Math.sin(z * 0.017) * 2) + 4 * Math.sin(z * 0.041 + x * 0.013);
     const peaks = 45 + 30 * Math.sin(x * 0.019) * Math.cos(z * 0.023) + 18 * Math.sin((x + z) * 0.037);
-    H2[j * (SEG + 1) + i] = dunes * smooth(150, 230, out) + peaks * smooth(330, 520, Math.hypot(x, z));
+    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(540, 700, Math.hypot(x - 140, z - 30));
+    const wet = 1 - smooth(RIVER_HALF - 4, RIVER_HALF + 12, Math.abs(x - riverX(z)));
+    H2[j * (SEG + 1) + i] = h + (-7 - h) * wet;
   }
   function groundH(x, z) {
+    if (onBridge(x, z)) return deckY(x);
     const u = Math.max(0, Math.min(SEG - 1e-4, (x + SIZE / 2) / CELL)), v = Math.max(0, Math.min(SEG - 1e-4, (z + SIZE / 2) / CELL));
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (SEG + 1) + i;
     const h00 = H2[k], h10 = H2[k + 1], h01 = H2[k + SEG + 1], h11 = H2[k + SEG + 2];
@@ -815,6 +1295,7 @@
     for (let n = 0; n < p.count; n++) {
       p.setY(n, H2[n]);
       c.copy(sand).lerp(rock, smooth(18, 55, H2[n]));
+      if (H2[n] < -0.5) c.multiplyScalar(0.62);
       col.push(c.r, c.g, c.b);
     }
     all.setAttribute("color", new THREE5.Float32BufferAttribute(col, 3));
@@ -836,14 +1317,89 @@
       scene.add(new THREE5.Mesh(g, groundMat));
     }
   }
-  for (let k = -N; k <= N; k++) {
-    box2(ROAD, 0.1, EDGE * 2 + ROAD, 4539981, k * BLOCK, 0, 0);
-    box2(EDGE * 2 + ROAD, 0.1, ROAD, 4539981, 0, 5e-3, k * BLOCK);
-    for (let s = -EDGE; s < EDGE; s += 7) {
-      if (Math.abs(((s + 1.5) % BLOCK + BLOCK) % BLOCK - BLOCK / 2) > BLOCK / 2 - ROAD / 2 - 2) continue;
-      box2(0.3, 0.02, 3, 15918768, k * BLOCK, 0.065, s);
-      box2(3, 0.02, 0.3, 15918768, s, 0.07, k * BLOCK);
+  function road(x0, z0, x1, z1) {
+    const alongX = z0 === z1, a = alongX ? x0 : z0, b = alongX ? x1 : z1;
+    if (alongX) box2(b - a, 0.1, ROAD, 4539981, (a + b) / 2, 5e-3, z0);
+    else box2(ROAD, 0.1, b - a, 4539981, x0, 0, (a + b) / 2);
+  }
+  for (const c of CITIES) {
+    for (let i = c.i0; i <= c.i1; i++) road(c.ox + i * BLOCK, c.z0 - ROAD / 2, c.ox + i * BLOCK, c.z1 + ROAD / 2);
+    for (let j = c.j0; j <= c.j1; j++) road(c.x0 - ROAD / 2, j * BLOCK, c.x1 + ROAD / 2, j * BLOCK);
+    const dash = (v) => Math.abs((v % BLOCK + BLOCK) % BLOCK - BLOCK / 2) < BLOCK / 2 - ROAD / 2 - 2;
+    for (let s = c.z0; s < c.z1; s += 7) if (dash(s + 1.5)) for (let i = c.i0; i <= c.i1; i++) box2(0.3, 0.02, 3, 15918768, c.ox + i * BLOCK, 0.065, s);
+    for (let s = c.x0; s < c.x1; s += 7) if (dash(s - c.ox + 1.5)) for (let j = c.j0; j <= c.j1; j++) box2(3, 0.02, 0.3, 15918768, s, 0.07, j * BLOCK);
+  }
+  for (const c of CITIES) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
+    const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2, W = 2.3, tone = c.lights ? 12172480 : 13087385;
+    for (const s of [-1, 1]) {
+      box2(half * 2, 0.09, W, tone, x, 0.01, z + s * (half - W / 2));
+      box2(W, 0.09, (half - W) * 2, tone, x + s * (half - W / 2), 0.01, z);
+      box2(half * 2, 0.14, 0.18, 9276037, x, 0.02, z + s * (half - 0.05));
+      box2(0.18, 0.14, half * 2, 9276037, x + s * (half - 0.05), 0.02, z);
     }
+  }
+  var WHITE = 16053486;
+  for (const c of CITIES) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+    const x = c.ox + i * BLOCK, z = j * BLOCK;
+    for (const [dx, dz, has] of [[1, 0, i < c.i1 || c === CITY_A && j === 0], [-1, 0, i > c.i0 || c === CITY_B && j === 0], [0, 1, j < c.j1], [0, -1, j > c.j0]]) {
+      if (!has) continue;
+      for (let o = -5; o <= 5; o += 1.25) box2(dx ? 2.2 : 0.65, 0.02, dx ? 0.65 : 2.2, WHITE, x + dx * 7 + (dx ? 0 : o), 0.066, z + dz * 7 + (dx ? o : 0));
+      if (c.lights) box2(dx ? 0.35 : 5.4, 0.02, dx ? 5.4 : 0.35, WHITE, x + dx * STOP + dz * 2.9, 0.067, z + dz * STOP - dx * 2.9);
+    }
+  }
+  var FOOT = { x: CITY_B.ox + 1.5 * BLOCK, half: 1.3, end: 21, flat: 8.4, h: 4.6 };
+  var footH = (z) => FOOT.h * Math.max(0, Math.min(1, (FOOT.end - Math.abs(z)) / (FOOT.end - FOOT.flat)));
+  for (let z = -FOOT.end; z < FOOT.end; z += 0.7) {
+    const m = z + 0.35, y = footH(m);
+    box2(FOOT.half * 2, 0.16, 0.74, 7174790, FOOT.x, y - 0.06, m);
+    for (const sx of [-1, 1]) box2(0.1, 0.12, 0.74, 14721072, FOOT.x + sx * FOOT.half, y + 1.05, m);
+  }
+  for (const sx of [-1, 1]) for (let z = -FOOT.end + 2; z <= FOOT.end - 2; z += 2.9) box2(0.09, 1.05, 0.09, 14721072, FOOT.x + sx * FOOT.half, footH(z) + 0.55, z);
+  for (const z of [-8.6, 8.6]) for (const sx of [-1, 1]) box2(0.3, FOOT.h, 0.3, 4871261, FOOT.x + sx * 1.15, FOOT.h / 2, z);
+  road(CITY_A.x1 + ROAD / 2, 0, BRIDGE.x0, 0);
+  road(BRIDGE.x1, 0, CITY_B.x0 - ROAD / 2, 0);
+  {
+    const STEPS = 26, len = (BRIDGE.x1 - BRIDGE.x0) / STEPS, W = BRIDGE.half * 2;
+    for (let i = 0; i < STEPS; i++) {
+      const a = BRIDGE.x0 + i * len, b = a + len, x = (a + b) / 2, y = (deckY(a) + deckY(b)) / 2, tilt = Math.atan2(deckY(b) - deckY(a), len);
+      const slab = (w, h, d, c, dy, z) => add(new THREE5.BoxGeometry(w, h, d).rotateZ(tilt), c, x, y + dy, z);
+      slab(len + 0.15, 0.8, W, 12157018, -0.4, 0);
+      slab(len + 0.15, 0.1, ROAD - 1, 4539981, 0.02, 0);
+      for (const z of [-BRIDGE.half + 0.3, BRIDGE.half - 0.3]) {
+        slab(len + 0.15, 1.1, 0.6, 13803626, 0.55, z);
+        solid(x, z, len, 0.6, y + 1.2);
+      }
+    }
+    const SPAN = 13;
+    for (let x = BRIDGE.x0 + SPAN; x < BRIDGE.x1; x += SPAN) {
+      const top = deckY(x) - 0.6;
+      box2(2.6, top + 8, W, 12618328, x, (top - 8) / 2, 0);
+      add(new THREE5.ConeGeometry(2, 3, 4), 12618328, x, 0, -BRIDGE.half - 0.5);
+      add(new THREE5.ConeGeometry(2, 3, 4), 12618328, x, 0, BRIDGE.half + 0.5);
+    }
+    for (let x = BRIDGE.x0 + SPAN / 2; x < BRIDGE.x1; x += SPAN)
+      for (const z of [-BRIDGE.half + 0.4, BRIDGE.half - 0.4]) add(new THREE5.TorusGeometry(SPAN / 2 - 1, 0.55, 4, 14, Math.PI), 15127210, x, deckY(x) - SPAN / 2 - 0.2, z);
+    for (let x = BRIDGE.x0 + 13; x < BRIDGE.x1; x += 26) for (const z of [-BRIDGE.half + 0.3, BRIDGE.half - 0.3]) {
+      box2(0.25, 3, 0.25, 3816e3, x, deckY(x) + 2.4, z);
+      box2(0.7, 0.7, 0.7, 16769162, x, deckY(x) + 4.1, z);
+    }
+    for (const x of [BRIDGE.x0 - 2, BRIDGE.x1 + 2]) for (const z of [-BRIDGE.half - 2, BRIDGE.half + 2]) {
+      add(new THREE5.CylinderGeometry(2, 2.3, 11, 8), 13213035, x, 5.5, z);
+      add(new THREE5.SphereGeometry(2.3, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 2858138, x, 11, z);
+      solid(x, z, 3.8, 3.8, 13);
+    }
+  }
+  {
+    const pos = [], idx = [];
+    for (let n = 0, z = -SIZE / 2; z <= SIZE / 2; z += 20, n++) {
+      pos.push(riverX(z) - RIVER_HALF - 6, WATER_Y, z, riverX(z) + RIVER_HALF + 6, WATER_Y, z);
+      if (z + 20 <= SIZE / 2) idx.push(n * 2, n * 2 + 2, n * 2 + 1, n * 2 + 1, n * 2 + 2, n * 2 + 3);
+    }
+    const g = new THREE5.BufferGeometry();
+    g.setAttribute("position", new THREE5.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    scene.add(new THREE5.Mesh(g, new THREE5.MeshPhongMaterial({ color: 3116984, specular: 10079470, shininess: 90, transparent: true, opacity: 0.82 })));
   }
   var WALLS = [14268810, 13213035, 15127210, 12157018, 14469024];
   function tree(x, z) {
@@ -876,7 +1432,8 @@
   var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
   var api = { THREE: THREE5, add, box: box2, solid, disc, rnd, pick };
   var homes = [];
-  for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+  var doors = [];
+  for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
     if (i === 0 && j === 0) {
       disc(15, 7314261, cx, 0.02, cz);
@@ -894,8 +1451,48 @@
       if (!window.HOUSES) house(x, z, w, d);
       else if (n >= 0) homes[n] = HOUSES.home(api, x, z, b, n);
       else HOUSES.house(api, x, z, w, d, b);
+      if (n < 0) doors.push({ city: CITY_A, x, z: z + b * (d / 2 + 0.3), sx: x, sz: cz + b * 15 });
     }
   }
+  function tower(x, z, face) {
+    const w = 9 + rnd() * 3, d = 9 + rnd() * 3, h = 9 + Math.floor(rnd() * 5) * 3.4, c = pick([15328474, 13621468, 14136474, 10467524, 11887962]);
+    box2(w, h, d, c, x, h / 2, z);
+    box2(w + 0.4, 0.5, d + 0.4, 5990256, x, h + 0.25, z);
+    box2(2.5, 1.2, 2.5, 9082011, x + w / 5, h + 1, z - d / 5);
+    solid(x, z, w, d, h);
+    for (let y = 2.6; y < h - 0.8; y += 3.4) {
+      box2(w + 0.1, 1.4, d - 2.4, 2574428, x, y, z);
+      box2(w - 2.4, 1.4, d + 0.1, 2574428, x, y, z);
+    }
+    box2(w * 0.7, 0.3, 1.2, pick([13912123, 2858138, 14721072]), x, 2.9, z + face * (d / 2 + 0.6));
+    box2(1.5, 2.3, 0.12, 3877408, x, 1.15, z + face * (d / 2 + 0.08));
+    doors.push({ city: CITY_B, x, z: z + face * (d / 2 + 0.3), sx: x, sz: z + face * 7.2 });
+  }
+  var B = CITY_B;
+  for (let i = B.i0; i < B.i1; i++) for (let j = B.j0; j < B.j1; j++) {
+    const cx = B.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK;
+    if (i === 2 && j === 0) {
+      disc(15, 7314261, cx, 0.02, cz);
+      box2(7, 26, 7, 15127210, cx, 13, cz);
+      solid(cx, cz, 7, 7, 26);
+      for (const [ox, oz, w, d] of [[0, 3.55, 4, 0.15], [0, -3.55, 4, 0.15], [3.55, 0, 0.15, 4], [-3.55, 0, 0.15, 4]]) box2(w, 4, d, 16645621, cx + ox, 21, cz + oz);
+      add(new THREE5.ConeGeometry(5.6, 7, 4).rotateY(Math.PI / 4), 2858138, cx, 29.5, cz);
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tree(cx + a * 11, cz + b * 11);
+    } else if (rnd() < 0.16 && i !== 1) {
+      disc(15, 7314261, cx, 0.02, cz);
+      for (let t = 0; t < 9; t++) tree(cx + (rnd() - 0.5) * 22, cz + (rnd() - 0.5) * 22);
+    } else for (const a of [-1, 1]) for (const b of [-1, 1]) tower(cx + a * 7.8, cz + b * 7.8, b);
+  }
+  for (let z = -250; z <= 250; z += 17) for (const side of [-1, 1]) if (Math.abs(z) > 16) tree(riverX(z) + side * (RIVER_HALF + 11), z);
+  for (const [x, z] of [[37.6, 24], [317.5, 26]]) {
+    box2(1.2, 0.9, 2.6, 9067058, x, 0.45, z);
+    solid(x, z, 1.2, 2.6, 0.9);
+    for (let k = -2; k <= 2; k++) box2(0.9, 0.3, 0.45, [13912123, 14721072, 7319103, 15909198, 10173802][k + 2], x, 1.02, z + k * 0.5);
+    for (const k of [-1, 1]) box2(0.1, 2.3, 0.1, 3816e3, x, 1.15, z + k * 1.25);
+    box2(1.8, 0.12, 3, 12597547, x - 0.2, 2.32, z);
+  }
+  box2(5, 1.4, 0.5, 12157018, -35.5, 0.7, 52.6);
+  for (let k = 0; k < 6; k++) box2(0.8, 0.3, 0.45, 10838333, -39 + k % 3 * 0.85, 0.15 + Math.floor(k / 3) * 0.32, 50);
   for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) {
     add(new THREE5.CylinderGeometry(4, 4.6, 18, 10), 12618328, a * 16, 9, -180 + b * 16);
     add(new THREE5.ConeGeometry(4.6, 4, 10), 2858138, a * 16, 20, -180 + b * 16);
@@ -905,10 +1502,9 @@
     box2(w, 9, d, 13803626, x, 4.5, z);
     solid(x, z, w, d, 9);
   }
-  for (let i = 0; i < 700; i++) {
-    const x = (rnd() - 0.5) * 900, z = (rnd() - 0.5) * 900;
-    if (Math.abs(x) < EDGE + 12 && Math.abs(z) < EDGE + 12) continue;
-    if (Math.abs(x) < 30 && z < -145) continue;
+  for (let i = 0; i < 1e3; i++) {
+    const x = 140 + (rnd() - 0.5) * 1100, z = (rnd() - 0.5) * 1100;
+    if (outside(x, z) < 14 || Math.abs(x - riverX(z)) < RIVER_HALF + 14) continue;
     if (rnd() < 0.3) tree(x, z);
     else {
       const r = 0.6 + rnd() * 2.4, y = groundH(x, z);
@@ -922,6 +1518,35 @@
     return mats.get(c);
   };
   for (const { color, list } of buckets.values()) scene.add(new THREE5.Mesh((0, import_BufferGeometryUtils.mergeGeometries)(list), mat(color)));
+  var lamps = {};
+  {
+    const parts = {};
+    for (const c of CITIES) if (c.lights) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+      const x = c.ox + i * BLOCK, z = j * BLOCK;
+      const arms = [[1, 0, i < c.i1], [-1, 0, i > c.i0 || j === 0], [0, 1, j < c.j1], [0, -1, j > c.j0]].filter((a) => a[2]);
+      if (arms.length < 3) continue;
+      for (const [dx, dz] of arms) {
+        const px = x + dx * STOP + dz * 6.6, pz = z + dz * STOP - dx * 6.6, axis = dx ? "ew" : "ns";
+        const put = (g, mx, my, mz, k) => {
+          g.translate(mx, my, mz);
+          (parts[k] ??= []).push(g.toNonIndexed());
+        };
+        put(new THREE5.BoxGeometry(0.16, 3.6, 0.16), px, 1.8, pz, "pole");
+        put(new THREE5.BoxGeometry(0.42, 1.2, 0.42), px, 4.1, pz, "pole");
+        ["r", "y", "g"].forEach((col, n) => put(new THREE5.BoxGeometry(0.26, 0.26, 0.26), px + dx * 0.13, 4.48 - n * 0.37, pz + dz * 0.13, axis + col));
+        solid(px, pz, 0.2, 0.2, 4.7);
+      }
+    }
+    for (const [k, list] of Object.entries(parts)) {
+      const m = new THREE5.MeshBasicMaterial({ color: k === "pole" ? 3356735 : 2236962 });
+      scene.add(new THREE5.Mesh((0, import_BufferGeometryUtils.mergeGeometries)(list), m));
+      if (k !== "pole") lamps[k] = m;
+    }
+  }
+  function showLights() {
+    const L = lights();
+    for (const [k, m] of Object.entries(lamps)) m.color.setHex(L[k.slice(0, 2)] === k[2] ? { r: 16726832, y: 16763904, g: 3530858 }[k[2]] : 2763306);
+  }
   function part(w, h, d, c, x, y, z, parent) {
     const m = new THREE5.Mesh(new THREE5.BoxGeometry(w, h, d), mat(c));
     m.position.set(x, y, z);
@@ -941,7 +1566,7 @@
       return p;
     };
     g.limbs = [limb(-0.18, 0.86, pants, 0.86, 0.28), limb(0.18, 0.86, pants, 0.86, 0.28), limb(-0.47, 1.6, shirt, 0.75, 0.2), limb(0.47, 1.6, shirt, 0.75, 0.2)];
-    g.scale.setScalar(0.82);
+    g.scale.setScalar(0.76);
     scene.add(g);
     return g;
   }
@@ -994,53 +1619,91 @@
   var tag = null;
   scene.add(hero);
   var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null };
-  var parked = [null, makeCar(14725434, -4, -30, Math.PI), makeCar(15658734, 70, 4, Math.PI / 2), makeCar(9318235, -90, -48, Math.PI / 2), makeCar(3050327, 4, -140, Math.PI)];
+  var parked = [null, makeCar(14725434, -4.9, -30, 0), makeCar(15658734, 70, 4.9, Math.PI / 2), makeCar(9318235, -90, -39.1, Math.PI / 2), makeCar(3050327, 4.9, -104, Math.PI)];
+  parked.push(makeCar(2060210, 303.1, 22, 0), makeCar(14277081, -172, 136.9, Math.PI / 2));
   if (window.CARS) {
     const car = CARS.player(carApi);
     car.g.rotation.order = "YXZ";
-    car.g.position.set(4, 0, 24);
+    car.g.position.set(4.9, 0, 24);
+    car.g.rotation.y = Math.PI;
     scene.add(car.g);
-    parked[0] = { ...car, yaw: 0, v: 0 };
-  } else parked[0] = makeCar(12597547, 4, 24, 0);
+    parked[0] = { ...car, yaw: Math.PI, v: 0 };
+  } else parked[0] = makeCar(12597547, 4.9, 24, Math.PI);
   var traffic = [];
-  function loop(x0, z0, x1, z1) {
-    const o = 3;
-    return [[x0 - o, z0 - o], [x0 - o, z1 + o], [x1 + o, z1 + o], [x1 + o, z0 - o]];
+  var roads = createRoads(CITIES, BLOCK);
+  {
+    const COLORS = [10181046, 1482885, 13849600, 8359053, 2899536, 12597547, 14725434, 15528177, 2719929, 2600544];
+    const edge = (x, z, x2, z2) => [roads.node(x, z), roads.node(x2, z2)];
+    [
+      edge(-220, -132, -176, -132),
+      edge(-88, 88, -44, 88),
+      edge(44, 176, 44, 132),
+      edge(-176, 0, -176, 44),
+      edge(88, -88, 88, -44),
+      edge(132, 0, 308, 0),
+      edge(308, 0, 132, 0),
+      edge(352, -88, 396, -88),
+      edge(440, 88, 396, 88),
+      edge(484, -44, 484, 0)
+    ].forEach(([a, b], i) => {
+      const c = makeCar(COLORS[i], 0, 0, 0);
+      startCruise(c, a, b, 7.5 + i % 3);
+      traffic.push(c);
+    });
   }
-  [[-3, -3, 3, 3], [-2, -2, 0, 0], [0, 0, 2, 2], [-2, 0, 0, 2], [0, -2, 2, 0]].forEach((r, i) => {
-    const path = loop(...r.map((k) => k * BLOCK));
-    const c = makeCar([10181046, 1482885, 13849600, 8359053, 2899536][i], path[0][0], path[0][1], 0);
-    c.path = path;
-    c.n = 1;
-    traffic.push(c);
+  function pose(g, t, amp) {
+    animate(g, t, amp);
+    if (!g.rig && !amp) g.limbs.forEach((l) => l.rotation.x = 0);
+  }
+  var AXIS = new THREE5.Vector3(1, 0, 0);
+  function gesture(g, t, job) {
+    const swing = job === "build" ? -0.9 + Math.sin(t * 1.6) * 0.7 : job === "sweep" ? -0.55 + Math.sin(t * 1.3) * 0.3 : job === "garden" ? -0.75 + Math.sin(t * 0.6) * 0.1 : -0.5 + Math.sin(t * 0.9) * 0.45;
+    if (g.rig) g.rig.upperarm_r.quaternion.setFromAxisAngle(AXIS, swing).multiply(g.arms[1].upper);
+    else g.limbs[3].rotation.x = swing;
+  }
+  var modelAt = Math.floor(Math.random() * npcCount) || 0;
+  function spawnNPC(i) {
+    if (npcCount && i % 2 === 0) return makeNPC(modelAt++ % npcCount);
+    return person(pick([3903141, 10632050, 5601862, 16032345, 15658734, 3355460]), 3816004);
+  }
+  var life = createLife({
+    THREE: THREE5,
+    scene,
+    BLOCK,
+    cities: CITIES,
+    roads,
+    doors,
+    spawnNPC,
+    pose,
+    gesture,
+    nameTag,
+    mat,
+    cars: { list: traffic.concat(parked), make: (color, x, z, yaw) => {
+      const c = makeCar(color, x, z, yaw);
+      traffic.push(c);
+      return c;
+    } }
   });
-  var people = [];
-  var npcOffset = Math.floor(Math.random() * npcCount) || 0;
-  for (let i = 0; i < 24; i++) {
-    const bx = Math.floor(rnd() * N * 2) - N, bz = Math.floor(rnd() * N * 2) - N, o = ROAD / 2 + 1;
-    const x0 = bx * BLOCK + o, x1 = (bx + 1) * BLOCK - o, z0 = bz * BLOCK + o, z1 = (bz + 1) * BLOCK - o;
-    let g;
-    if (i < Math.max(12, npcCount) && npcCount) {
-      g = makeNPC((i + npcOffset) % npcCount);
-      scene.add(g);
-    } else g = person(pick([3903141, 10632050, 5601862, 16032345, 15658734, 3355460]), 3816004);
-    const path = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], k = Math.floor(Math.random() * 4), f = Math.random();
-    const from = path[k], to = path[(k + 1) % 4];
-    g.position.set(from[0] + (to[0] - from[0]) * f, 0, from[1] + (to[1] - from[1]) * f);
-    people.push({ g, path, n: (k + 1) % 4, speed: g.rig ? 1.1 + rnd() * 0.5 : 1.4 + rnd(), t: rnd() * 6, down: 0 });
-  }
-  function follow(o, speed, dt) {
-    const [tx, tz] = o.path[o.n], dx = tx - o.g.position.x, dz = tz - o.g.position.z, d = Math.hypot(dx, dz);
-    if (d < speed * dt + 0.05) {
-      o.n = (o.n + 1) % o.path.length;
-      return;
+  var clock = 0;
+  function updateTraffic(dt) {
+    clock += dt;
+    const others = [];
+    for (const c of traffic.concat(parked)) others.push({ x: c.g.position.x, z: c.g.position.z, car: c, still: !c.drive });
+    if (!P.car) others.push({ x: P.x, z: P.z, still: !P.moving });
+    for (const p of life.outdoors()) others.push({ x: p.g.position.x, z: p.g.position.z, still: false });
+    if (net) {
+      for (const o of net.others.values()) if (!o.car) others.push({ x: o.g.position.x, z: o.g.position.z, still: false });
     }
-    o.g.position.x += dx / d * speed * dt;
-    o.g.position.z += dz / d * speed * dt;
-    o.yaw = Math.atan2(dx, dz);
-    o.g.rotation.y = o.yaw;
+    for (const c of traffic) {
+      if (c.drive) {
+        driveCar(c, others, dt, clock);
+        settle(c);
+      }
+      c.g.visible = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 260;
+    }
   }
-  var SPOTS = [[0, 88], [-88, -40], [88, 20], [44, -90], [-132, 132], [132, -132], [0, -150], [-44, 90], [180, 60], [-190, -20], [22, 22], [110, 44]];
+  var SPOTS = [[0, 88], [-88, -40], [88, 20], [44, -90], [-132, 132], [132, -132], [0, -150], [-44, 90], [88, 176], [-176, 176], [22, 22], [110, 44], [-220, -44], [308, 88], [396, -44], [484, 44], [440, 132], [528, -132], [352, 0]];
+  var route2 = (ax, az, bx, bz) => ax < riverX(az) === bx < riverX(bz) ? Math.hypot(bx - ax, bz - az) : Math.hypot(Math.min(ax, bx) - BRIDGE.x0, ax < bx ? az : bz) + (BRIDGE.x1 - BRIDGE.x0) + Math.hypot(Math.max(ax, bx) - BRIDGE.x1, ax < bx ? bz : az);
   var marker = new THREE5.Group();
   var beam = new THREE5.Mesh(new THREE5.CylinderGeometry(2.2, 2.2, 40, 16, 1, true), new THREE5.MeshBasicMaterial({ color: 16765503, transparent: true, opacity: 0.35, side: THREE5.DoubleSide, depthWrite: false }));
   beam.position.y = 20;
@@ -1185,6 +1848,7 @@
       const ch = CHARACTERS.find((c) => c.id === id2);
       if (!ch) return null;
       const o = { g: ch.make(), tag: nameTag(name), car: null, phase: 0, target: s };
+      o.g.scale.setScalar(0.95);
       o.g.position.set(s[0], s[1], s[2]);
       scene.add(o.g, o.tag);
       return o;
@@ -1227,6 +1891,7 @@
   function play(character) {
     scene.remove(hero);
     hero = character.make();
+    hero.scale.setScalar(0.95);
     scene.add(hero);
     tag = nameTag(user.name);
     scene.add(tag);
@@ -1316,6 +1981,7 @@
       const nx = Math.max(c.x0, Math.min(x, c.x1)), nz = Math.max(c.z0, Math.min(z, c.z1));
       if ((x - nx) ** 2 + (z - nz) ** 2 < r * r) return true;
     }
+    if (Math.abs(x - riverX(z)) < RIVER_HALF && !onBridge(x, z)) return true;
     return Math.abs(x) > LIMIT || Math.abs(z) > LIMIT;
   }
   function carBlocked(car, x, z, yaw) {
@@ -1369,9 +2035,22 @@
     }
     if (!best) return say("ماشینی نزدیکت نیست");
     if (inUse.has(best)) return say("این ماشین دست بازیکن دیگری است");
-    if (best.path) {
+    if (traffic.includes(best)) {
+      release(best);
+      const p = best.owner;
+      if (p) {
+        if (p.state === "drive") {
+          const b = life.beside(best);
+          p.g.position.set(b.x, 0, b.z);
+          p.state = "idle";
+          p.timer = 2;
+          p.way = [];
+        }
+        p.car = null;
+        best.owner = null;
+      }
+      best.drive = null;
       traffic.splice(traffic.indexOf(best), 1);
-      delete best.path;
       parked.push(best);
     }
     P.car = best;
@@ -1439,6 +2118,7 @@
       }
       const ground = groundH(P.x, P.z);
       let floor = ground;
+      if (Math.abs(P.x - FOOT.x) < FOOT.half && Math.abs(P.z) < FOOT.end && P.y >= footH(P.z) - 0.7) floor = Math.max(floor, footH(P.z));
       for (const c of colliders) if (P.x > c.x0 - 0.45 && P.x < c.x1 + 0.45 && P.z > c.z0 - 0.45 && P.z < c.z1 + 0.45 && P.y >= c.h) floor = Math.max(floor, c.h);
       const grounded = P.y <= floor + 0.4 && P.vy <= 0;
       if (grounded) P.y = floor;
@@ -1457,40 +2137,14 @@
     hero.rotation.y = P.yaw;
     if (tag) tag.position.set(P.x, P.y + (P.car ? 2.3 : 2.15), P.z);
     moveOthers(dt);
-    for (const c of traffic) {
-      const p = c.g.position, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-      const ahead = (x, z) => {
-        const dx = x - p.x, dz = z - p.z, f = dx * fx + dz * fz;
-        return f > 0 && f < 7 && Math.abs(dx * fz - dz * fx) < 2;
-      };
-      if (!ahead(P.x, P.z) && !parked.some((o) => ahead(o.g.position.x, o.g.position.z))) {
-        follow(c, 9, dt);
-        for (const w of c.wheels) w.spin.rotation.x += 9 * dt / 0.48;
-      }
-    }
-    for (const n of people) {
-      if (n.down > 0) {
-        n.down -= dt;
-        if (n.down <= 0) n.g.rotation.x = 0;
-        continue;
-      }
-      if (P.car && Math.abs(P.car.v) > 5 && Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) < 2.3) {
-        n.down = 4;
-        n.g.rotation.x = -Math.PI / 2;
-        M2.money = Math.max(0, M2.money - 50);
-        say("مراقب عابرها باش! ۵۰- سکه");
-        continue;
-      }
-      follow(n, n.speed, dt);
-      const d = Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z);
-      n.g.visible = d < 110;
-      if (n.g.rig) {
-        n.t += dt * n.speed * 3.8;
-        if (d < 60) animateNPC(n.g, n.t, 0.65);
-      } else {
-        n.t += dt * n.speed * 3.5;
-        if (d < 110) animate(n.g, n.t, 0.6);
-      }
+    updateTraffic(dt);
+    life.update(dt, P, traffic);
+    for (const n of life.outdoors()) {
+      if (n.down > 0 || !P.car || Math.abs(P.car.v) <= 5 || Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) >= 2.3) continue;
+      n.down = 4;
+      n.g.rotation.x = -Math.PI / 2;
+      M2.money = Math.max(0, M2.money - 50);
+      say("مراقب عابرها باش! ۵۰- سکه");
     }
     if (M2.carrying) {
       M2.time -= dt;
@@ -1504,7 +2158,7 @@
       if (!M2.carrying) {
         M2.carrying = true;
         nextTarget();
-        M2.time = 20 + Math.hypot(marker.position.x - P.x, marker.position.z - P.z) / 5;
+        M2.time = 20 + route2(P.x, P.z, marker.position.x, marker.position.z) / 5;
         say("بسته را برداشتی. قبل از تمام شدن وقت برسانش");
       } else {
         const pay = 100 + Math.round(M2.time) * 5;
@@ -1564,12 +2218,27 @@
     map.strokeStyle = "#999";
     map.lineWidth = ROAD;
     map.beginPath();
-    for (let k = -N; k <= N; k++) {
-      map.moveTo(k * BLOCK, -EDGE);
-      map.lineTo(k * BLOCK, EDGE);
-      map.moveTo(-EDGE, k * BLOCK);
-      map.lineTo(EDGE, k * BLOCK);
+    for (const c of CITIES) {
+      for (let i = c.i0; i <= c.i1; i++) {
+        map.moveTo(c.ox + i * BLOCK, c.z0);
+        map.lineTo(c.ox + i * BLOCK, c.z1);
+      }
+      for (let j = c.j0; j <= c.j1; j++) {
+        map.moveTo(c.x0, j * BLOCK);
+        map.lineTo(c.x1, j * BLOCK);
+      }
     }
+    map.stroke();
+    map.strokeStyle = "#3aa0d0";
+    map.lineWidth = RIVER_HALF * 2;
+    map.beginPath();
+    for (let z = P.z - 160; z <= P.z + 160; z += 20) map.lineTo(riverX(z), z);
+    map.stroke();
+    map.strokeStyle = "#d2a06a";
+    map.lineWidth = ROAD;
+    map.beginPath();
+    map.moveTo(CITY_A.x1, 0);
+    map.lineTo(CITY_B.x0, 0);
     map.stroke();
     const dot = (x, z, c, r) => {
       map.fillStyle = c;
@@ -1600,11 +2269,12 @@
     beam.rotation.y += dt;
     view(paused ? 0 : dt);
     hud();
+    showLights();
     renderer.render(scene, camera);
   });
   window.__game = { get net() {
     return net;
-  }, people, camera, scene, get hero() {
+  }, people: life.people, camera, scene, get hero() {
     return hero;
   }, P, M: M2, keys, useCar, renderer, parked, groundH };
 })();
