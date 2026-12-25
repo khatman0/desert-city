@@ -485,7 +485,8 @@
   }
   var offline = { error: "به Supabase وصل نشد؛ اینترنت یا فیلترشکن را بررسی کن" };
   async function profile(id2) {
-    const { data, error } = await db.from("profiles").select("name, character").eq("id", id2).single();
+    let { data, error } = await db.from("profiles").select("name, character, house").eq("id", id2).single();
+    if (error) ({ data, error } = await db.from("profiles").select("name, character").eq("id", id2).single());
     return error ? { error: "پروفایل پیدا نشد؛ فایل supabase.sql را اجرا کرده‌ای؟" } : { user: data };
   }
   async function register(name, pass) {
@@ -510,6 +511,9 @@
     return data.session ? (await profile(data.session.user.id)).user || null : null;
   }
   var logout = () => db.auth.signOut();
+  async function homeList() {
+    return (await db.rpc("house_list")).data || [];
+  }
   async function setCharacter(character) {
     const { data } = await db.auth.getSession();
     if (!data.session) return { error: "دوباره وارد شو" };
@@ -596,11 +600,21 @@
   var KEY = "desertcity.accounts";
   var SESSION = "desertcity.user";
   var read = () => {
+    let all;
     try {
-      return JSON.parse(localStorage.getItem(KEY)) || {};
+      all = JSON.parse(localStorage.getItem(KEY)) || {};
     } catch {
       return {};
     }
+    const used = new Set(Object.values(all).map((u) => u.house));
+    for (const u of Object.values(all)) if (u.house === void 0) {
+      let n = 0;
+      while (used.has(n)) n++;
+      u.house = n;
+      used.add(n);
+      write(all);
+    }
+    return all;
   };
   var write = (a) => {
     try {
@@ -635,7 +649,7 @@
     all[id(name)] = { name, salt, hash: await hash(salt + pass), character: null };
     if (!write(all)) return { error: "مرورگر اجازه‌ی ذخیره نمی‌دهد" };
     session(name);
-    return { user: all[id(name)] };
+    return { user: read()[id(name)] };
   }
   async function login2(name, pass) {
     if (enabled) return login(name, pass);
@@ -675,6 +689,11 @@
     u.character ??= character;
     write(all);
     return { user: u };
+  }
+  async function homeList2() {
+    if (enabled) return homeList();
+    if (online) return (await call("homes")).homes || [];
+    return Object.values(read()).map((u) => ({ name: u.name, house: u.house }));
   }
 
   // net.js
@@ -853,9 +872,10 @@
       box2(2.8, 0.4, 2.8, 10252624, x, h + 5.2, z);
     }
   }
-  var HOME_PLOTS = [[0, -1, -1, 1], [-1, 0, 1, -1], [0, 1, -1, -1], [-1, -1, 1, 1]];
+  var HOME_BLOCKS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
   var api = { THREE: THREE5, add, box: box2, solid, disc, rnd, pick };
-  var homes = {};
+  var homes = [];
   for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
     if (i === 0 && j === 0) {
@@ -872,7 +892,7 @@
       const x = cx + a * 7.8, z = cz + b * 7.8, w = 9 + rnd() * 3, d = 9 + rnd() * 3;
       const n = HOME_PLOTS.findIndex((p) => p[0] === i && p[1] === j && p[2] === a && p[3] === b);
       if (!window.HOUSES) house(x, z, w, d);
-      else if (n >= 0 && n < CHARACTERS.length) homes[CHARACTERS[n].id] = HOUSES.home(api, x, z, b, n);
+      else if (n >= 0) homes[n] = HOUSES.home(api, x, z, b, n);
       else HOUSES.house(api, x, z, w, d, b);
     }
   }
@@ -1133,6 +1153,20 @@
   var net = null;
   var busy = false;
   var myHome = null;
+  var signs = /* @__PURE__ */ new Map();
+  function addSign(name, house2) {
+    if (signs.has(name) || !homes.length || !Number.isInteger(house2)) return;
+    const h = homes[house2 % homes.length], sign = nameTag("خانه‌ی " + name);
+    sign.material.depthTest = true;
+    sign.scale.multiplyScalar(3);
+    sign.position.set(h.x, h.sign, h.z);
+    scene.add(sign);
+    signs.set(name, sign);
+  }
+  async function showHomes() {
+    addSign(user.name, user.house || 0);
+    for (const p of await homeList2()) addSign(p.name, p.house);
+  }
   var screen = (id2) => {
     $("intro").style.display = id2 === "intro" ? "contents" : "none";
     for (const k of ["account", "select"]) $(k).style.display = id2 === k ? "flex" : "none";
@@ -1196,19 +1230,15 @@
     scene.add(hero);
     tag = nameTag(user.name);
     scene.add(tag);
-    myHome = homes[character.id];
-    if (myHome) {
-      const sign = nameTag("خانه‌ی " + user.name);
-      sign.material.depthTest = true;
-      sign.scale.multiplyScalar(3);
-      sign.position.set(myHome.x, myHome.sign, myHome.z);
-      scene.add(sign);
-    }
+    myHome = homes.length ? homes[(user.house || 0) % homes.length] : null;
+    showHomes();
+    if (online) setInterval(showHomes, 3e4);
     if (online) {
       P.x += Math.random() * 6 - 3;
       P.z += Math.random() * 6 - 3;
       net = enabled ? connect(world, user) : connect2(getToken(), world);
     }
+    document.body.classList.add("playing");
     screen("intro");
     started = true;
     paused = true;
@@ -1226,7 +1256,14 @@
     user ??= u;
     showAccount();
   });
+  function landscape() {
+    if (!matchMedia("(pointer: coarse)").matches) return;
+    document.documentElement.requestFullscreen?.().then(() => screen_.orientation.lock("landscape")).catch(() => {
+    });
+  }
+  var screen_ = window.screen;
   $("start").onclick = async () => {
+    landscape();
     if (started) return togglePause();
     await session2;
     if (!started) user ? enter() : screen("account");
