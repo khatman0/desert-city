@@ -741,9 +741,10 @@
   }
 
   // traffic.js
-  var LANE = 2.2;
-  var CURB = 4.9;
-  var STOP = 9;
+  var LANE = 3;
+  var CURB = 7.6;
+  var STOP = 13;
+  var litAt = (c, i, j) => !!c.lights && (i - c.i0) % 2 === 0 && j % 2 === 0;
   function createRoads(cities, BLOCK2) {
     const nodes = /* @__PURE__ */ new Map();
     const key = (x, z) => x + "," + z;
@@ -754,7 +755,7 @@
     };
     for (const c of cities) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
       const n = node(c.ox + i * BLOCK2, j * BLOCK2);
-      n.lit = !!c.lights;
+      n.lit = litAt(c, i, j);
       if (i > c.i0) link(n, node(n.x - BLOCK2, n.z));
       if (j > c.j0) link(n, node(n.x, n.z - BLOCK2));
     }
@@ -819,7 +820,7 @@
     const goal = drive.goal;
     if (goal && goal.a === from && goal.b === to && !drive.plan.length) {
       const pts2 = [start];
-      if (goal.f > 14) pts2.push(at(from, d, goal.f - 6, LANE));
+      if (goal.f > STOP + 6) pts2.push(at(from, d, goal.f - 6, LANE));
       pts2.push({ x: goal.x, z: goal.z });
       drive.path = path(pts2);
       drive.stopAt = null;
@@ -953,8 +954,8 @@
   var rand = (a, b) => a + Math.random() * (b - a);
   var any = (list) => list[Math.floor(Math.random() * list.length)];
   function createLife({ THREE: THREE6, scene: scene2, BLOCK: BLOCK2, cities, roads: roads2, doors: doors2, cars, spawnNPC: spawnNPC2, pose: pose2, gesture: gesture2, nameTag: nameTag2, mat: mat2 }) {
-    const IN = 7;
-    const corner = (c, i, j, u, v) => ({ c, i, j, u, v, x: c.ox + i * BLOCK2 + (u ? BLOCK2 - IN : IN), z: j * BLOCK2 + (v ? BLOCK2 - IN : IN) });
+    const IN2 = 10.6;
+    const corner = (c, i, j, u, v) => ({ c, i, j, u, v, x: c.ox + i * BLOCK2 + (u ? BLOCK2 - IN2 : IN2), z: j * BLOCK2 + (v ? BLOCK2 - IN2 : IN2) });
     const id2 = (n) => `${cities.indexOf(n.c)},${n.i},${n.j},${n.u},${n.v}`;
     function near(n) {
       const out = [corner(n.c, n.i, n.j, 1 - n.u, n.v), corner(n.c, n.i, n.j, n.u, 1 - n.v)];
@@ -979,7 +980,7 @@
       return [];
     }
     const blockOf = (x, z) => {
-      const c = x > 220 ? cities[1] : cities[0], clamp = (v, a, b) => Math.max(a, Math.min(b - 1, v));
+      const c = x > 376 ? cities[1] : cities[0], clamp = (v, a, b) => Math.max(a, Math.min(b - 1, v));
       return { c, i: clamp(Math.floor((x - c.ox) / BLOCK2), c.i0, c.i1), j: clamp(Math.floor(z / BLOCK2), c.j0, c.j1) };
     };
     const nearestCorner = (x, z) => {
@@ -1027,17 +1028,17 @@
     for (const a of roads2.nodes) for (const b of a.next) if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) === BLOCK2 && a.z !== 0) spots.push([a, b]);
     const freeSpot = (city, old) => {
       for (let n = 0; n < 40; n++) {
-        const [a, b] = any(spots), s = curbSpot(a, b, rand(17, 27));
-        if ((s.x > 220 ? cities[1] : cities[0]) !== city) continue;
+        const [a, b] = any(spots), s = curbSpot(a, b, rand(30, 66));
+        if ((s.x > 376 ? cities[1] : cities[0]) !== city) continue;
         if (old && (a === old.a && b === old.b || a === old.b && b === old.a)) continue;
         if (cars.list.every((c) => Math.hypot(c.g.position.x - s.x, c.g.position.z - s.z) > 7 && (!c.drive?.goal || Math.hypot(c.drive.goal.x - s.x, c.drive.goal.z - s.z) > 7))) return s;
       }
     };
     const PAINT = [2976991, 15921906, 2238513, 11680328, 4165471, 14719789, 8085159, 9214629];
-    for (let k = 0; k < 8; k++) {
-      const home = cities[k < 5 ? 0 : 1], s = freeSpot(home);
+    for (let k = 0; k < 14; k++) {
+      const home = cities[k < 9 ? 0 : 1], s = freeSpot(home);
       if (!s) continue;
-      const car = cars.make(PAINT[k], s.x, s.z, s.yaw);
+      const car = cars.make(PAINT[k % PAINT.length], s.x, s.z, s.yaw);
       car.spot = s;
       const p = add2("driver", k % 2 ? "راننده‌ی تاکسی" : "کارمند", 0, 0, { car });
       p.g.position.set(beside(car).x, 0, beside(car).z);
@@ -1047,21 +1048,21 @@
       const d = 2.2;
       return { x: car.g.position.x - Math.cos(car.yaw) * d, z: car.g.position.z + Math.sin(car.yaw) * d };
     }
-    for (let k = 0; k < 6; k++) {
-      const d = any(doorsIn(cities[k < 4 ? 0 : 1]));
+    for (let k = 0; k < 14; k++) {
+      const d = any(doorsIn(cities[k < 9 ? 0 : 1]));
       add2("resident", "اهل محل", d.sx, d.sz, { home: true });
     }
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 5; k++) {
       const d = any(doorsIn(cities[1]));
       const p = add2("shop", "مغازه‌دار", d.sx, d.sz, { post: d });
       p.door = d;
     }
-    for (let k = 0; k < 2; k++) {
-      const c = cities[k], n = corner(c, c.i0 + 3, k ? 0 : 1, 0, 0), p = add2("sweep", "رفتگر", n.x, n.z, { speed: 0.55 });
+    for (let k = 0; k < 4; k++) {
+      const c = cities[k % 2], n = corner(c, c.i0 + 1 + k, k < 2 ? 0 : -1, 0, 0), p = add2("sweep", "رفتگر", n.x, n.z, { speed: 0.55 });
       p.g.add(stick2(1.3, 13214011, 0.12, 0.75, 0.55, -0.6, [0.45, 0.22, 0.12]));
     }
-    for (let k = 0; k < 2; k++) {
-      const c = cities[k], n = corner(c, c.i0 + 1 + k, 0, 1, 1);
+    for (let k = 0; k < 4; k++) {
+      const c = cities[k % 2], n = corner(c, c.i0 + 1 + k % 3, k < 2 ? 0 : 1, 1, 1);
       add2("jog", "ورزشکار", n.x, n.z, { speed: 3.4 });
     }
     const still = (job, label, x, z, yaw) => {
@@ -1069,8 +1070,8 @@
       p.g.rotation.y = yaw;
       return p;
     };
-    for (const [x, z] of [[-37, 51.5], [-34, 51.5]]) still("build", "بنّا", x, z, 0).g.add(stick2(0.45, 5593696, 0.28, 1.05, 0.45, 1.2, [0.2, 0.12, 0.12]));
-    for (const [x, z] of [[36.3, 24], [316.2, 26]]) still("sell", "میوه‌فروش", x, z, -Math.PI / 2);
+    for (const [x, z] of [[-73.5, 105.7], [-70.5, 105.7]]) still("build", "بنّا", x, z, 0).g.add(stick2(0.45, 5593696, 0.28, 1.05, 0.45, 1.2, [0.2, 0.12, 0.12]));
+    for (const [x, z] of [[84.1, 52], [473.3, 52]]) still("sell", "میوه‌فروش", x, z, -Math.PI / 2);
     still("garden", "باغبان", 31, 31, -2.4).g.add(stick2(0.7, 2858138, 0.25, 0.9, 0.4, 1.3, [0.25, 0.25, 0.25]));
     function step(p, dt, traffic2) {
       const to = p.way[0];
@@ -1078,7 +1079,8 @@
       if (to.cross) {
         const L = lights(), far = Math.hypot(to.x - p.g.position.x, to.z - p.g.position.z) > 12;
         if (far && !p.crossing) {
-          const ok = to.c.lights ? L.left(to.cross === "ew") > 4 : !traffic2.some((c) => c.drive?.v > 1 && Math.hypot(c.g.position.x - (p.g.position.x + to.x) / 2, c.g.position.z - (p.g.position.z + to.z) / 2) < 11);
+          const c = to.c, mx = (p.g.position.x + to.x) / 2, mz = (p.g.position.z + to.z) / 2;
+          const ok = litAt(c, Math.round((mx - c.ox) / BLOCK2), Math.round(mz / BLOCK2)) ? L.left(to.cross === "ew") > 6 : !traffic2.some((c2) => c2.drive?.v > 1 && Math.hypot(c2.g.position.x - (p.g.position.x + to.x) / 2, c2.g.position.z - (p.g.position.z + to.z) / 2) < 16);
           if (!ok) {
             p.waiting = true;
             return false;
@@ -1087,7 +1089,7 @@
         }
       }
       p.waiting = false;
-      const dx = to.x - p.g.position.x, dz = to.z - p.g.position.z, d = Math.hypot(dx, dz), v = p.speed * (p.crossing ? 1.8 : 1);
+      const dx = to.x - p.g.position.x, dz = to.z - p.g.position.z, d = Math.hypot(dx, dz), v = p.speed * (p.crossing ? 2.2 : 1);
       if (d < v * dt + 0.05) {
         p.g.position.x = to.x;
         p.g.position.z = to.z;
@@ -1190,7 +1192,7 @@
       p.timer = 3;
       p.crossing = p.leaving = false;
       if (p.job === "driver" || p.job === "resident") {
-        const d = any(doorsIn(cities[p.g.position.x > 220 ? 1 : 0]));
+        const d = any(doorsIn(cities[p.g.position.x > 376 ? 1 : 0]));
         p.g.position.set(d.sx, 0, d.sz);
       } else p.g.position.set(p.home0.x, 0, p.home0.z);
     }
@@ -1223,8 +1225,9 @@
   }
 
   // police.js
+  var EDGE = 9;
   var MAX_STARS = 5;
-  var SEE = 60;
+  var SEE = 80;
   var LOSE_AFTER = 14;
   function createPolice({ scene: scene2, roads: roads2, makeCar: makeCar2, makeOfficer: makeOfficer2, pose: pose2, nameTag: nameTag2, settle: settle2, collide: collide2, groundH: groundH2, say: say2, onFine: onFine2, onArrest: onArrest2, onEscape: onEscape2 }) {
     const units = [];
@@ -1266,7 +1269,7 @@
         const ax = Math.abs(now.x - n.x), az = Math.abs(now.z - n.z);
         if (ax > STOP + 3 || az > STOP + 3) continue;
         const px = Math.abs(was.x - n.x), pz = Math.abs(was.z - n.z);
-        if (az < 6 && px > line && ax <= line && L.ew === "r" || ax < 6 && pz > line && az <= line && L.ns === "r") return crime("light", P2);
+        if (az < EDGE && px > line && ax <= line && L.ew === "r" || ax < EDGE && pz > line && az <= line && L.ns === "r") return crime("light", P2);
       }
     }
     const nearestNode = (p) => roads2.nodes.reduce((a, b) => flat2(b, p) < flat2(a, p) ? b : a);
@@ -1295,7 +1298,7 @@
       const free = (n2) => units.every((u) => flat2(pos(u.car), n2) > 12);
       let list = roads2.nodes.filter((n2) => {
         const d = flat2(n2, P2);
-        return d > 55 && d < 120 && free(n2);
+        return d > 60 && d < 160 && free(n2);
       });
       if (!list.length) list = roads2.nodes.filter((n2) => flat2(n2, P2) > 40 && free(n2));
       if (!list.length) return;
@@ -1325,7 +1328,7 @@
       const d = flat2(at2, goal), stopAt = P2.car ? 6 : 8;
       if ((u.think -= dt) <= 0) {
         u.think = 0.8;
-        u.direct = d < 30 && clear(at2, goal);
+        u.direct = d < 45 && clear(at2, goal);
         if (!u.direct) {
           const way = route3(nearestNode(at2), nearestNode(goal));
           if (way.length > 1 && flat2(at2, way[1]) < flat2(way[0], way[1]) + 2) way.shift();
@@ -1398,7 +1401,7 @@
         say2("داری فرار می‌کنی! ماشینت توقیف می‌شود");
       }
       if (S.fled && P2.car) S.car = P2.car;
-      for (const u of [...units]) if (flat2(pos(u.car), P2) > 220 || units.indexOf(u) >= S.stars) remove(u);
+      for (const u of [...units]) if (flat2(pos(u.car), P2) > 340 || units.indexOf(u) >= S.stars) remove(u);
       if (units.length < S.stars && S.lost < 6 && (S.spawn -= dt) <= 0) {
         spawn(P2);
         S.spawn = 1.2;
@@ -1535,8 +1538,8 @@
   document.body.appendChild(renderer.domElement);
   var scene = new THREE5.Scene();
   scene.background = new THREE5.Color(9422830);
-  scene.fog = new THREE5.Fog(9422830, 90, 330);
-  var camera = new THREE5.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 500);
+  scene.fog = new THREE5.Fog(9422830, 110, 360);
+  var camera = new THREE5.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 400);
   addEventListener("resize", () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -1556,30 +1559,32 @@
     geo.translate(x, y, z);
     const g = geo.index ? geo.toNonIndexed() : geo;
     g.deleteAttribute("uv");
-    const key = color + "|" + Math.floor(x / 120) + "|" + Math.floor(z / 120);
+    const key = color + "|" + Math.floor(x / 160) + "|" + Math.floor(z / 160);
     if (!buckets.has(key)) buckets.set(key, { color, list: [] });
     buckets.get(key).list.push(g);
   }
   var box2 = (w, h, d, c, x, y, z) => add(new THREE5.BoxGeometry(w, h, d), c, x, y, z);
   var solid = (x, z, w, d, h) => colliders.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h });
   var disc = (r, c, x, y, z) => add(new THREE5.CylinderGeometry(r, r, 0.04, 24), c, x, y, z);
-  var BLOCK = 44;
-  var ROAD = 12;
-  var CITY_A = { ox: 0, i0: -5, i1: 3, j0: -3, j1: 5 };
-  var CITY_B = { ox: 308, i0: 0, i1: 5, j0: -3, j1: 3, lights: true };
+  var BLOCK = 96;
+  var ROAD = 18;
+  var PAVE = 3.5;
+  var IN = 10.6;
+  var CITY_A = { ox: 0, i0: -3, i1: 3, j0: -3, j1: 3 };
+  var CITY_B = { ox: 464, i0: 0, i1: 4, j0: -3, j1: 3, lights: true };
   var CITIES = [CITY_A, CITY_B];
   for (const c of CITIES) Object.assign(c, { x0: c.ox + c.i0 * BLOCK, x1: c.ox + c.i1 * BLOCK, z0: c.j0 * BLOCK, z1: c.j1 * BLOCK });
-  var FLAT = [...CITIES, { x0: -22, x1: 22, z0: -200, z1: -132 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
+  var FLAT = [...CITIES, { x0: -22, x1: 22, z0: -372, z1: -326 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
   var outside = (x, z) => Math.min(...FLAT.map((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))));
   var RIVER_HALF = 34;
   var WATER_Y = -1.6;
-  var BRIDGE = { x0: 168, x1: 272, half: 7, rise: 4.5 };
-  var riverX = (z) => 220 + 70 * Math.sin((Math.abs(z) - 260) * 8e-3) * Math.max(0, Math.min(1, (Math.abs(z) - 260) / 200));
+  var BRIDGE = { x0: 324, x1: 428, half: 10, rise: 4.5 };
+  var riverX = (z) => 376 + 70 * Math.sin((Math.abs(z) - 420) * 8e-3) * Math.max(0, Math.min(1, (Math.abs(z) - 420) / 200));
   var deckY = (x) => BRIDGE.rise * Math.sin(Math.PI * (x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0));
   var onBridge = (x, z) => x > BRIDGE.x0 && x < BRIDGE.x1 && Math.abs(z) < BRIDGE.half;
-  var LIMIT = 760;
-  var SIZE = 1600;
-  var SEG = 200;
+  var LIMIT = 1100;
+  var SIZE = 2400;
+  var SEG = 240;
   var CELL = SIZE / SEG;
   var H2 = new Float32Array((SEG + 1) ** 2);
   var smooth = (a, b, v) => {
@@ -1590,7 +1595,7 @@
     const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2;
     const dunes = 7 + 5 * Math.sin(x * 0.028 + Math.sin(z * 0.017) * 2) + 4 * Math.sin(z * 0.041 + x * 0.013);
     const peaks = 45 + 30 * Math.sin(x * 0.019) * Math.cos(z * 0.023) + 18 * Math.sin((x + z) * 0.037);
-    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(540, 700, Math.hypot(x - 140, z - 30));
+    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(860, 1080, Math.hypot(x - 280, z));
     const wet = 1 - smooth(RIVER_HALF - 4, RIVER_HALF + 12, Math.abs(x - riverX(z)));
     H2[j * (SEG + 1) + i] = h + (-7 - h) * wet;
   }
@@ -1614,7 +1619,7 @@
     }
     all.setAttribute("color", new THREE5.Float32BufferAttribute(col, 3));
     all.computeVertexNormals();
-    const idx = all.index.array, T = 25;
+    const idx = all.index.array, T = 30;
     for (let tz = 0; tz < SEG; tz += T) for (let tx = 0; tx < SEG; tx += T) {
       const g = new THREE5.BufferGeometry();
       for (const name of ["position", "normal", "color"]) g.setAttribute(name, all.attributes[name]);
@@ -1644,7 +1649,8 @@
     for (let s = c.x0; s < c.x1; s += 7) if (dash(s - c.ox + 1.5)) for (let j = c.j0; j <= c.j1; j++) box2(3, 0.02, 0.3, 15918768, s, 0.07, j * BLOCK);
   }
   for (const c of CITIES) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
-    const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2, W = 2.3, tone = c.lights ? 12172480 : 13087385;
+    const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2, W = PAVE, tone = c.lights ? 12172480 : 13087385;
+    if (c.lights) box2((half - W) * 2, 0.02, (half - W) * 2, 10724509, x, 5e-3, z);
     for (const s of [-1, 1]) {
       box2(half * 2, 0.09, W, tone, x, 0.01, z + s * (half - W / 2));
       box2(W, 0.09, (half - W) * 2, tone, x + s * (half - W / 2), 0.01, z);
@@ -1657,11 +1663,11 @@
     const x = c.ox + i * BLOCK, z = j * BLOCK;
     for (const [dx, dz, has] of [[1, 0, i < c.i1 || c === CITY_A && j === 0], [-1, 0, i > c.i0 || c === CITY_B && j === 0], [0, 1, j < c.j1], [0, -1, j > c.j0]]) {
       if (!has) continue;
-      for (let o = -5; o <= 5; o += 1.25) box2(dx ? 2.2 : 0.65, 0.02, dx ? 0.65 : 2.2, WHITE, x + dx * 7 + (dx ? 0 : o), 0.066, z + dz * 7 + (dx ? o : 0));
-      if (c.lights) box2(dx ? 0.35 : 5.4, 0.02, dx ? 5.4 : 0.35, WHITE, x + dx * STOP + dz * 2.9, 0.067, z + dz * STOP - dx * 2.9);
+      for (let o = -8; o <= 8; o += 1.6) box2(dx ? 2.4 : 0.8, 0.02, dx ? 0.8 : 2.4, WHITE, x + dx * IN + (dx ? 0 : o), 0.066, z + dz * IN + (dx ? o : 0));
+      if (litAt(c, i, j)) box2(dx ? 0.4 : 8.6, 0.02, dx ? 8.6 : 0.4, WHITE, x + dx * STOP + dz * 4.5, 0.067, z + dz * STOP - dx * 4.5);
     }
   }
-  var FOOT = { x: CITY_B.ox + 1.5 * BLOCK, half: 1.3, end: 21, flat: 8.4, h: 4.6 };
+  var FOOT = { x: CITY_B.ox + 1.5 * BLOCK, half: 1.3, end: 27, flat: 11.6, h: 4.8 };
   var footH = (z) => FOOT.h * Math.max(0, Math.min(1, (FOOT.end - Math.abs(z)) / (FOOT.end - FOOT.flat)));
   for (let z = -FOOT.end; z < FOOT.end; z += 0.7) {
     const m = z + 0.35, y = footH(m);
@@ -1669,7 +1675,7 @@
     for (const sx of [-1, 1]) box2(0.1, 0.12, 0.74, 14721072, FOOT.x + sx * FOOT.half, y + 1.05, m);
   }
   for (const sx of [-1, 1]) for (let z = -FOOT.end + 2; z <= FOOT.end - 2; z += 2.9) box2(0.09, 1.05, 0.09, 14721072, FOOT.x + sx * FOOT.half, footH(z) + 0.55, z);
-  for (const z of [-8.6, 8.6]) for (const sx of [-1, 1]) box2(0.3, FOOT.h, 0.3, 4871261, FOOT.x + sx * 1.15, FOOT.h / 2, z);
+  for (const z of [-11.8, 11.8]) for (const sx of [-1, 1]) box2(0.3, FOOT.h, 0.3, 4871261, FOOT.x + sx * 1.15, FOOT.h / 2, z);
   road(CITY_A.x1 + ROAD / 2, 0, BRIDGE.x0, 0);
   road(BRIDGE.x1, 0, CITY_B.x0 - ROAD / 2, 0);
   {
@@ -1742,7 +1748,7 @@
       box2(2.8, 0.4, 2.8, 10252624, x, h + 5.2, z);
     }
   }
-  var HOSPITAL = { i: 2, j: 0, x: 110, z: 12 };
+  var HOSPITAL = { i: -2, j: 0, x: -144, z: 13 };
   function hospital(cx, cz) {
     const WHITE2 = 16053488, RED = 14036783, GLASS = 3104115, bz = cz + 4, front2 = bz - 7;
     box2(26, 9, 14, WHITE2, cx, 4.5, bz);
@@ -1762,8 +1768,8 @@
   }
   var HOME_BLOCKS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
   var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
-  var STATION = { i: -3, j: 0, x: -110, z: 9 };
-  var IMPOUND = [[-118, 15], [-102, 15], [-110, 15]];
+  var STATION = { i: -3, j: 0, x: -240, z: 11 };
+  var IMPOUND = [[-248, 19], [-232, 19], [-240, 19]];
   function station(cx, cz) {
     const WALL = 14278112, GREEN = 1532986, GLASS = 3104115, bz = cz + 8, front2 = bz - 5;
     box2(24, 7.5, 10, WALL, cx, 3.75, bz);
@@ -1785,31 +1791,46 @@
   var api = { THREE: THREE5, add, box: box2, solid, disc, rnd, pick };
   var homes = [];
   var doors = [];
+  var ROW = [-24, -8, 8, 24];
+  var BACK = 27;
+  function sideTrees(cx, cz) {
+    for (const a of [-1, 1]) for (const o of [-12, 0, 12]) tree(cx + a * 32, cz + o);
+  }
+  function parkBlock(cx, cz, trees) {
+    disc(30, 7314261, cx, 0.02, cz);
+    for (let t = 0; t < trees; t++) tree(cx + (rnd() - 0.5) * 52, cz + (rnd() - 0.5) * 52);
+  }
   for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
-    if (i === HOSPITAL.i && j === HOSPITAL.j) hospital(cx, cz);
-    else if (i === STATION.i && j === STATION.j) station(cx, cz);
-    else if (i === 0 && j === 0) {
-      disc(15, 7314261, cx, 0.02, cz);
-      add(new THREE5.CylinderGeometry(5, 5.4, 0.8, 16), 14209216, cx, 0.4, cz);
-      add(new THREE5.CylinderGeometry(4.4, 4.4, 0.1, 16), 4961238, cx, 0.82, cz);
-      add(new THREE5.CylinderGeometry(0.4, 0.7, 3, 8), 14209216, cx, 2, cz);
-      solid(cx, cz, 9, 9, 0.9);
-      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tree(cx + a * 11, cz + b * 11);
-    } else if (rnd() < 0.14 && !HOME_PLOTS.some((p) => p[0] === i && p[1] === j)) {
-      disc(15, 7314261, cx, 0.02, cz);
-      for (let t = 0; t < 9; t++) tree(cx + (rnd() - 0.5) * (s - 8), cz + (rnd() - 0.5) * (s - 8));
-    } else for (const a of [-1, 1]) for (const b of [-1, 1]) {
-      const x = cx + a * 7.8, z = cz + b * 7.8, w = 9 + rnd() * 3, d = 9 + rnd() * 3;
-      const n = HOME_PLOTS.findIndex((p) => p[0] === i && p[1] === j && p[2] === a && p[3] === b);
-      if (!window.HOUSES) house(x, z, w, d);
-      else if (n >= 0) homes[n] = HOUSES.home(api, x, z, b, n);
-      else HOUSES.house(api, x, z, w, d, b);
-      if (n < 0) doors.push({ city: CITY_A, x, z: z + b * (d / 2 + 0.3), sx: x, sz: cz + b * 15 });
+    if (i === HOSPITAL.i && j === HOSPITAL.j) {
+      hospital(cx, cz - 28);
+      sideTrees(cx, cz);
+    } else if (i === STATION.i && j === STATION.j) {
+      station(cx, j * BLOCK + 26);
+      sideTrees(cx, cz);
+    } else if (i === 0 && j === 0) {
+      disc(30, 7314261, cx, 0.02, cz);
+      add(new THREE5.CylinderGeometry(8, 8.6, 0.8, 20), 14209216, cx, 0.4, cz);
+      add(new THREE5.CylinderGeometry(7.2, 7.2, 0.1, 20), 4961238, cx, 0.82, cz);
+      add(new THREE5.CylinderGeometry(0.5, 0.9, 4, 8), 14209216, cx, 2.4, cz);
+      solid(cx, cz, 14, 14, 0.9);
+      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (a || b) tree(cx + a * 22, cz + b * 22);
+    } else if (rnd() < 0.14 && !HOME_PLOTS.some((p) => p[0] === i && p[1] === j)) parkBlock(cx, cz, 22);
+    else {
+      for (const u of ROW) for (const b of [-1, 1]) {
+        const x = cx + u, z = cz + b * BACK, w = 10 + rnd() * 3, d = 10 + rnd() * 3;
+        const n = Math.abs(u) === 8 ? HOME_PLOTS.findIndex((p) => p[0] === i && p[1] === j && p[2] === Math.sign(u) && p[3] === b) : -1;
+        if (!window.HOUSES) house(x, z, w, d);
+        else if (n >= 0) homes[n] = HOUSES.home(api, x, z, b, n);
+        else HOUSES.house(api, x, z, w, d, b);
+        if (n < 0) doors.push({ city: CITY_A, x, z: z + b * (d / 2 + 0.3), sx: x, sz: cz + b * (BLOCK / 2 - IN) });
+      }
+      sideTrees(cx, cz);
+      for (let t = 0; t < 4; t++) tree(cx + (rnd() - 0.5) * 40, cz + (rnd() - 0.5) * 20);
     }
   }
   function tower(x, z, face) {
-    const w = 9 + rnd() * 3, d = 9 + rnd() * 3, h = 9 + Math.floor(rnd() * 5) * 3.4, c = pick([15328474, 13621468, 14136474, 10467524, 11887962]);
+    const w = 11 + rnd() * 3, d = 11 + rnd() * 3, h = 9 + Math.floor(rnd() * 6) * 3.4, c = pick([15328474, 13621468, 14136474, 10467524, 11887962]);
     box2(w, h, d, c, x, h / 2, z);
     box2(w + 0.4, 0.5, d + 0.4, 5990256, x, h + 0.25, z);
     box2(2.5, 1.2, 2.5, 9082011, x + w / 5, h + 1, z - d / 5);
@@ -1820,44 +1841,46 @@
     }
     box2(w * 0.7, 0.3, 1.2, pick([13912123, 2858138, 14721072]), x, 2.9, z + face * (d / 2 + 0.6));
     box2(1.5, 2.3, 0.12, 3877408, x, 1.15, z + face * (d / 2 + 0.08));
-    doors.push({ city: CITY_B, x, z: z + face * (d / 2 + 0.3), sx: x, sz: z + face * 7.2 });
+    doors.push({ city: CITY_B, x, z: z + face * (d / 2 + 0.3), sx: x, sz: z + face * (BLOCK / 2 - IN - BACK) });
   }
   var B = CITY_B;
   for (let i = B.i0; i < B.i1; i++) for (let j = B.j0; j < B.j1; j++) {
     const cx = B.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK;
     if (i === 2 && j === 0) {
-      disc(15, 7314261, cx, 0.02, cz);
+      disc(30, 7314261, cx, 0.02, cz);
       box2(7, 26, 7, 15127210, cx, 13, cz);
       solid(cx, cz, 7, 7, 26);
       for (const [ox, oz, w, d] of [[0, 3.55, 4, 0.15], [0, -3.55, 4, 0.15], [3.55, 0, 0.15, 4], [-3.55, 0, 0.15, 4]]) box2(w, 4, d, 16645621, cx + ox, 21, cz + oz);
       add(new THREE5.ConeGeometry(5.6, 7, 4).rotateY(Math.PI / 4), 2858138, cx, 29.5, cz);
-      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tree(cx + a * 11, cz + b * 11);
-    } else if (rnd() < 0.16 && i !== 1) {
-      disc(15, 7314261, cx, 0.02, cz);
-      for (let t = 0; t < 9; t++) tree(cx + (rnd() - 0.5) * 22, cz + (rnd() - 0.5) * 22);
-    } else for (const a of [-1, 1]) for (const b of [-1, 1]) tower(cx + a * 7.8, cz + b * 7.8, b);
+      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (a || b) tree(cx + a * 22, cz + b * 22);
+    } else if (rnd() < 0.16 && i !== 1) parkBlock(cx, cz, 20);
+    else {
+      for (const u of ROW) for (const b of [-1, 1]) tower(cx + u, cz + b * BACK, b);
+      sideTrees(cx, cz);
+    }
   }
-  for (let z = -250; z <= 250; z += 17) for (const side of [-1, 1]) if (Math.abs(z) > 16) tree(riverX(z) + side * (RIVER_HALF + 11), z);
-  for (const [x, z] of [[37.6, 24], [317.5, 26]]) {
+  for (let z = -420; z <= 420; z += 19) for (const side of [-1, 1]) if (Math.abs(z) > 20) tree(riverX(z) + side * (RIVER_HALF + 11), z);
+  for (const [x, z] of [[85.4, 52], [474.6, 52]]) {
     box2(1.2, 0.9, 2.6, 9067058, x, 0.45, z);
     solid(x, z, 1.2, 2.6, 0.9);
     for (let k = -2; k <= 2; k++) box2(0.9, 0.3, 0.45, [13912123, 14721072, 7319103, 15909198, 10173802][k + 2], x, 1.02, z + k * 0.5);
     for (const k of [-1, 1]) box2(0.1, 2.3, 0.1, 3816e3, x, 1.15, z + k * 1.25);
     box2(1.8, 0.12, 3, 12597547, x - 0.2, 2.32, z);
   }
-  box2(5, 1.4, 0.5, 12157018, -35.5, 0.7, 52.6);
-  for (let k = 0; k < 6; k++) box2(0.8, 0.3, 0.45, 10838333, -39 + k % 3 * 0.85, 0.15 + Math.floor(k / 3) * 0.32, 50);
+  box2(5, 1.4, 0.5, 12157018, -72, 0.7, 106.8);
+  for (let k = 0; k < 6; k++) box2(0.8, 0.3, 0.45, 10838333, -75.5 + k % 3 * 0.85, 0.15 + Math.floor(k / 3) * 0.32, 104.2);
+  var KEEP = -350;
   for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) {
-    add(new THREE5.CylinderGeometry(4, 4.6, 18, 10), 12618328, a * 16, 9, -180 + b * 16);
-    add(new THREE5.ConeGeometry(4.6, 4, 10), 2858138, a * 16, 20, -180 + b * 16);
-    solid(a * 16, -180 + b * 16, 8, 8, 18);
+    add(new THREE5.CylinderGeometry(4, 4.6, 18, 10), 12618328, a * 16, 9, KEEP + b * 16);
+    add(new THREE5.ConeGeometry(4.6, 4, 10), 2858138, a * 16, 20, KEEP + b * 16);
+    solid(a * 16, KEEP + b * 16, 8, 8, 18);
   }
-  for (const [x, z, w, d] of [[0, -196, 26, 3], [-16, -180, 3, 26], [16, -180, 3, 26], [-10, -164, 6, 3], [10, -164, 6, 3]]) {
-    box2(w, 9, d, 13803626, x, 4.5, z);
-    solid(x, z, w, d, 9);
+  for (const [x, z, w, d] of [[0, -16, 26, 3], [-16, 0, 3, 26], [16, 0, 3, 26], [-10, 16, 6, 3], [10, 16, 6, 3]]) {
+    box2(w, 9, d, 13803626, x, 4.5, KEEP + z);
+    solid(x, KEEP + z, w, d, 9);
   }
-  for (let i = 0; i < 1e3; i++) {
-    const x = 140 + (rnd() - 0.5) * 1100, z = (rnd() - 0.5) * 1100;
+  for (let i = 0; i < 1800; i++) {
+    const x = 280 + (rnd() - 0.5) * 1700, z = (rnd() - 0.5) * 1700;
     if (outside(x, z) < 14 || Math.abs(x - riverX(z)) < RIVER_HALF + 14) continue;
     if (rnd() < 0.3) tree(x, z);
     else {
@@ -1876,11 +1899,12 @@
   {
     const parts = {};
     for (const c of CITIES) if (c.lights) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+      if (!litAt(c, i, j)) continue;
       const x = c.ox + i * BLOCK, z = j * BLOCK;
       const arms = [[1, 0, i < c.i1], [-1, 0, i > c.i0 || j === 0], [0, 1, j < c.j1], [0, -1, j > c.j0]].filter((a) => a[2]);
       if (arms.length < 3) continue;
       for (const [dx, dz] of arms) {
-        const px = x + dx * STOP + dz * 6.6, pz = z + dz * STOP - dx * 6.6, axis = dx ? "ew" : "ns";
+        const px = x + dx * STOP + dz * 9.8, pz = z + dz * STOP - dx * 9.8, axis = dx ? "ew" : "ns";
         const put = (g, mx, my, mz, k) => {
           g.translate(mx, my, mz);
           (parts[k] ??= []).push(g.toNonIndexed());
@@ -1985,37 +2009,34 @@
   var tag = null;
   scene.add(hero);
   var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null, hp: 100, safe: 0, dead: 0 };
-  var parked = [null, makeCar(14725434, -4.9, -30, 0), makeCar(15658734, 70, 4.9, Math.PI / 2), makeCar(9318235, -90, -39.1, Math.PI / 2), makeCar(3050327, 4.9, -104, Math.PI)];
-  parked.push(makeCar(2060210, 303.1, 22, 0), makeCar(14277081, -172, 136.9, Math.PI / 2));
+  var parked = [null, makeCar(14725434, -CURB, -60, 0), makeCar(15658734, 144, CURB, Math.PI / 2), makeCar(9318235, -144, -96 - CURB, Math.PI / 2), makeCar(3050327, CURB, -216, Math.PI)];
+  parked.push(makeCar(2060210, 464 - CURB, 48, 0), makeCar(14277081, -240, 192 + CURB, Math.PI / 2));
   if (window.CARS) {
     const car = CARS.player(carApi);
     car.g.rotation.order = "YXZ";
-    car.g.position.set(4.9, 0, 24);
+    car.g.position.set(CURB, 0, 30);
     car.g.rotation.y = Math.PI;
     scene.add(car.g);
     parked[0] = { ...car, yaw: Math.PI, v: 0, spec: SPECS.r8 };
-  } else parked[0] = { ...makeCar(12597547, 4.9, 24, Math.PI), spec: SPECS.r8 };
+  } else parked[0] = { ...makeCar(12597547, CURB, 30, Math.PI), spec: SPECS.r8 };
   var traffic = [];
   var roads = createRoads(CITIES, BLOCK);
   {
     const COLORS = [10181046, 1482885, 13849600, 8359053, 2899536, 12597547, 14725434, 15528177, 2719929, 2600544];
-    const edge = (x, z, x2, z2) => [roads.node(x, z), roads.node(x2, z2)];
-    [
-      edge(-220, -132, -176, -132),
-      edge(-88, 88, -44, 88),
-      edge(44, 176, 44, 132),
-      edge(-176, 0, -176, 44),
-      edge(88, -88, 88, -44),
-      edge(132, 0, 308, 0),
-      edge(308, 0, 132, 0),
-      edge(352, -88, 396, -88),
-      edge(440, 88, 396, 88),
-      edge(484, -44, 484, 0)
-    ].forEach(([a, b], i) => {
-      const c = makeCar(COLORS[i], 0, 0, 0);
+    const used = /* @__PURE__ */ new Set();
+    let k = 11;
+    for (let i = 0; i < 22; i++) {
+      let a, b;
+      do {
+        k = (k * 37 + 17) % 997;
+        a = roads.nodes[k % roads.nodes.length];
+        b = a.next[k % a.next.length];
+      } while (used.has(a) || used.has(b) || Math.hypot(a.x, a.z) < 100);
+      used.add(a);
+      const c = makeCar(COLORS[i % COLORS.length], 0, 0, 0);
       startCruise(c, a, b, c.spec.cruise);
       traffic.push(c);
-    });
+    }
   }
   function pose(g, t, amp) {
     animate(g, t, amp);
@@ -2087,10 +2108,10 @@
         driveCar(c, others, dt, clock);
         settle(c);
       }
-      c.g.visible = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 260;
+      c.g.visible = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 220;
     }
   }
-  var SPOTS = [[0, 88], [-88, -40], [88, 20], [44, -90], [-132, 132], [132, -132], [0, -150], [-44, 90], [88, 176], [-176, 176], [22, 22], [110, 44], [-220, -44], [308, 88], [396, -44], [484, 44], [440, 132], [528, -132], [352, 0]];
+  var SPOTS = [[0, 192], [-192, -48], [192, 48], [96, -144], [-288, 240], [288, -240], [0, -240], [-96, 96], [192, 240], [-240, 288], [24, 30], [-48, 0], [-288, -144], [464, 144], [560, -96], [656, 96], [752, 240], [848, -240], [520, 0]];
   var route2 = (ax, az, bx, bz) => ax < riverX(az) === bx < riverX(bz) ? Math.hypot(bx - ax, bz - az) : Math.hypot(Math.min(ax, bx) - BRIDGE.x0, ax < bx ? az : bz) + (BRIDGE.x1 - BRIDGE.x0) + Math.hypot(Math.max(ax, bx) - BRIDGE.x1, ax < bx ? bz : az);
   var marker = new THREE5.Group();
   var beam = new THREE5.Mesh(new THREE5.CylinderGeometry(2.2, 2.2, 40, 16, 1, true), new THREE5.MeshBasicMaterial({ color: 16765503, transparent: true, opacity: 0.35, side: THREE5.DoubleSide, depthWrite: false }));
@@ -2483,7 +2504,7 @@
     }
   }
   var DAY_LEN = 240;
-  var HOME_SPOT = { x: 4.9, z: 24, yaw: Math.PI };
+  var HOME_SPOT = { x: CURB, z: 30, yaw: Math.PI };
   var pound = { left: 0, cars: [], saved: 0 };
   var poundKey = () => "desertcity.pound." + (user?.name || "");
   var savePound = () => {
@@ -2800,6 +2821,7 @@
     camera.lookAt(P.x, ty, P.z);
   }
   var map = $("map").getContext("2d");
+  var MS = 0.45;
   var touch = matchMedia("(pointer:coarse)").matches;
   function hud() {
     const near = P.car || parked.concat(traffic).some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 4.5);
@@ -2827,8 +2849,8 @@
     map.clearRect(0, 0, 160, 160);
     map.translate(80, 80);
     map.rotate(camYaw - Math.PI);
-    map.translate(-P.x * 0.8, -P.z * 0.8);
-    map.scale(0.8, 0.8);
+    map.translate(-P.x * MS, -P.z * MS);
+    map.scale(MS, MS);
     map.strokeStyle = "#999";
     map.lineWidth = ROAD;
     map.beginPath();
@@ -2846,7 +2868,7 @@
     map.strokeStyle = "#3aa0d0";
     map.lineWidth = RIVER_HALF * 2;
     map.beginPath();
-    for (let z = P.z - 160; z <= P.z + 160; z += 20) map.lineTo(riverX(z), z);
+    for (let z = P.z - 260; z <= P.z + 260; z += 20) map.lineTo(riverX(z), z);
     map.stroke();
     map.strokeStyle = "#d2a06a";
     map.lineWidth = ROAD;
@@ -2857,7 +2879,7 @@
     const dot = (x, z, c, r) => {
       map.fillStyle = c;
       map.beginPath();
-      map.arc(x, z, r, 0, 7);
+      map.arc(x, z, r * 0.8 / MS, 0, 7);
       map.fill();
     };
     for (const c of parked) dot(c.g.position.x, c.g.position.z, "#4aa3ff", 4);
@@ -2871,15 +2893,21 @@
     const blink = Math.floor(performance.now() / 250) % 2 ? "#ff3b30" : "#3b7bff";
     for (const c of police.cars()) dot(c.g.position.x, c.g.position.z, blink, 5);
     map.restore();
-    const a = camYaw - Math.PI, dx = (marker.position.x - P.x) * 0.8, dz = (marker.position.z - P.z) * 0.8;
+    const a = camYaw - Math.PI, dx = (marker.position.x - P.x) * MS, dz = (marker.position.z - P.z) * MS;
     let mx = dx * Math.cos(a) - dz * Math.sin(a), my = dx * Math.sin(a) + dz * Math.cos(a);
     const l = Math.hypot(mx, my);
     if (l > 70) {
       mx *= 70 / l;
       my *= 70 / l;
     }
-    dot(80 + mx, 80 + my, "#ffd23f", 6);
-    dot(80, 80, "#ff4d4d", 5);
+    const flat2 = (x, y, c, r) => {
+      map.fillStyle = c;
+      map.beginPath();
+      map.arc(x, y, r, 0, 7);
+      map.fill();
+    };
+    flat2(80 + mx, 80 + my, "#ffd23f", 6);
+    flat2(80, 80, "#ff4d4d", 5);
   }
   var last = performance.now();
   renderer.setAnimationLoop((now) => {
