@@ -2283,26 +2283,52 @@ window.CARS = (() => {
   };
   let tyre, hub;
 
-  // ماشین‌های معمولی شهر (پارک‌شده و ترافیک)
-  function town({ THREE, part, mat }, color) {
+  // ماشین‌های معمولی شهر. kind: peykan | p206 | samand | pickup | suv | sport | police
+  // len: طول، h: ارتفاع بدنه، cab: [عرض، ارتفاع، طول، جای اتاق]، axle: فاصله‌ی محورها از وسط
+  const SHAPES = {
+    peykan: { len: 4.2, h: 0.55, cab: [1.62, 0.6, 1.9, -0.25], axle: 1.35 },
+    p206: { len: 3.8, h: 0.55, cab: [1.66, 0.56, 2.15, -0.6], axle: 1.25 },
+    samand: { len: 4.5, h: 0.55, cab: [1.68, 0.55, 2.2, -0.25], axle: 1.45 },
+    pickup: { len: 4.6, h: 0.55, cab: [1.74, 0.72, 1.3, 0.45], axle: 1.5 },
+    suv: { len: 4.4, h: 0.72, cab: [1.78, 0.68, 2.7, -0.5], axle: 1.45 },
+    sport: { len: 4.4, h: 0.42, cab: [1.6, 0.42, 1.7, -0.35], axle: 1.45 },
+    police: { len: 4.5, h: 0.55, cab: [1.68, 0.55, 2.2, -0.25], axle: 1.45 },
+  };
+  function town({ THREE, part, mat }, color, kind = 'samand') {
     tyre ??= new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18).rotateZ(Math.PI / 2);
     hub ??= new THREE.CylinderGeometry(0.17, 0.17, 0.29, 10).rotateZ(Math.PI / 2);
-    const g = new THREE.Group(), wheels = [];
-    part(1.84, 0.55, 4.4, color, 0, 0.66, 0, g);        // بدنه
-    part(1.66, 0.55, 2.2, color, 0, 1.21, -0.3, g);     // اتاق (سقف حدود ۱٫۵ متر)
-    part(1.7, 0.36, 1.95, 0x23313d, 0, 1.22, -0.3, g);  // شیشه‌ها
+    const g = new THREE.Group(), wheels = [], k = SHAPES[kind] || SHAPES.samand;
+    const [cw, ch, cl, cz] = k.cab, top = 0.385 + k.h, front = k.len / 2;
+    part(1.84, k.h, k.len, color, 0, 0.385 + k.h / 2, 0, g);                 // بدنه
+    part(cw, ch, cl, color, 0, top + ch / 2, cz, g);                        // اتاق
+    part(cw + 0.04, ch * 0.65, cl - 0.25, 0x23313d, 0, top + ch * 0.52, cz, g);   // شیشه‌ها
+    if (kind === 'pickup') {                                                // لبه‌های بار
+      for (const a of [-0.86, 0.86]) part(0.1, 0.32, 2.3, color, a, top + 0.16, -1.1, g);
+      part(1.82, 0.32, 0.1, color, 0, top + 0.16, -front + 0.05, g);
+    }
+    if (kind === 'sport') part(1.7, 0.07, 0.35, 0x17171c, 0, top + 0.22, -front + 0.25, g);
+    if (kind === 'suv') for (const a of [-0.65, 0.65]) part(0.08, 0.08, cl - 0.3, 0x33383f, a, top + ch + 0.05, cz, g);
+    let bar;
+    if (kind === 'police') {
+      for (const a of [-0.93, 0.93]) part(0.03, 0.2, k.len - 0.2, 0x17643a, a, 0.72, 0, g);   // نوار سبز
+      part(1.2, 0.08, 0.34, 0x33383f, 0, top + ch + 0.04, cz, g);
+      bar = [[-0.35, 0xff2a2a], [0.35, 0x2a6bff]].map(([x, c]) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.28), new THREE.MeshBasicMaterial({ color: c }));
+        m.position.set(x, top + ch + 0.16, cz); g.add(m); return m;
+      });
+    }
     for (const a of [-1, 1]) {
-      for (const b of [-1.45, 1.45]) {
+      for (const b of [-k.axle, k.axle]) {
         const pivot = new THREE.Group(), spin = new THREE.Group();
         pivot.position.set(a * 0.91, 0.36, b);
         spin.add(new THREE.Mesh(tyre, mat(0x17171c)), new THREE.Mesh(hub, mat(0xc9ccd2)));
         part(0.31, 0.07, 0.36, 0x8a8d94, 0, 0, 0, spin);
         pivot.add(spin); g.add(pivot); wheels.push({ pivot, spin, front: b > 0 });
       }
-      part(0.38, 0.16, 0.05, 0xfff3b0, a * 0.6, 0.74, 2.22, g);
-      part(0.38, 0.16, 0.05, 0xd33a2c, a * 0.6, 0.74, -2.22, g);
+      part(0.38, 0.16, 0.05, 0xfff3b0, a * 0.6, 0.74, front + 0.02, g);
+      part(0.38, 0.16, 0.05, 0xd33a2c, a * 0.6, 0.74, -front - 0.02, g);
     }
-    return { g, wheels, radius: 0.36 };
+    return { g, wheels, radius: 0.36, bar };
   }
 
   // ماشین بازیکن (مدل سه‌بعدی، اندازه‌ها به میلی‌متر)
