@@ -76,40 +76,41 @@ window.HOUSES = (() => {
     }
   }
 
-  // a main character's home: villa with a columned porch, garden pool and tiled dome
+  // خانه‌ی هر بازیکن: حیاط دیواردار با دروازه، حوض و درخت؛ خانه ته حیاط است
   function home(api, x, z, front, index) {
     const { box, add, solid, disc, THREE } = api;
-    const w = 11, d = 7.5, h = 7, bz = z - front * 2, color = [0xf0dfb8, 0xe8c9a0, 0xd8e0d0, 0xe9c4b2][index % 4];
-    const k = kit(api, x, bz, w, d), street = front > 0 ? 0 : Math.PI;
+    const color = [0xf0dfb8, 0xe8c9a0, 0xd8e0d0, 0xe9c4b2][index % 4], L = 6.6;
+    const at = d => z + front * d;                    // d > 0 goes towards the street
+    const wall = (cx, cz, w, d) => {
+      box(w, 2.1, d, color, cx, 1.05, cz); box(w + 0.15, 0.22, d + 0.15, BRICK, cx, 2.2, cz); solid(cx, cz, w, d, 2.3);
+    };
+    wall(x, at(-L), L * 2, 0.35);
+    wall(x - L, z, 0.35, L * 2); wall(x + L, z, 0.35, L * 2);
+    for (const k of [-1, 1]) {                        // front wall leaves a 3.2 m gateway
+      wall(x + k * (L + 1.6) / 2, at(L), L - 1.6, 0.35);
+      box(0.7, 3, 0.7, BRICK, x + k * 1.9, 1.5, at(L)); box(0.9, 0.2, 0.9, TILE, x + k * 1.9, 3.1, at(L));
+      box(0.12, 1.9, 1.4, WOOD, x + k * 1.62, 0.95, at(L - 0.8));     // the gate stands open
+      for (const u of [2.2, 4.6]) { box(0.5, 1.2, 0.5, WOOD, x + k * 4.8, 0.6, at(u)); add(new THREE.ConeGeometry(1, 2.6, 8), 0x3f7a3a, x + k * 4.8, 2.4, at(u)); }
+      solid(x + k * 4.8, at(2.2), 0.6, 0.6, 3); solid(x + k * 4.8, at(4.6), 0.6, 0.6, 3);
+      box(1.6, 0.14, 4, 0x6f9b55, x + k * 3, 0.12, at(3.6));
+    }
+    box(3, 0.05, 6.6, 0xd8d0c0, x, 0.06, at(3.4));
+    disc(1.2, 0xd8d0c0, x, 0.11, at(3)); disc(0.95, 0x4bb3d6, x, 0.14, at(3));
+    // the house itself
+    const w = 10.4, d = 5.4, h = 6.6, bz = at(-3.5), k = kit(api, x, bz, w, d), street = front > 0 ? 0 : Math.PI;
     box(w, h, d, color, x, h / 2, bz);
-    box(w + 0.2, 0.8, d + 0.2, BRICK, x, 0.4, bz);
-    box(w + 0.16, 0.3, d + 0.16, TILE, x, 3.8, bz);
-    for (const u of [-3.6, 3.6]) { k.window_(street, u, 1.3); k.window_(street, u, 4.6); }
-    for (const u of [-1.5, 0, 1.5]) k.window_(street, u * front, 4.6);
-    for (const side of [Math.PI / 2, -Math.PI / 2, street + Math.PI]) for (const u of [-1.8, 1.8]) { k.window_(side, u, 1.3); k.window_(side, u, 4.6); }
+    box(w + 0.2, 0.7, d + 0.2, BRICK, x, 0.35, bz);
+    box(w + 0.16, 0.25, d + 0.16, TILE, x, 3.7, bz);
+    for (const u of [-3.4, 3.4]) k.window_(street, u, 1.2);
+    for (const u of [-3.4, -1.1, 1.1, 3.4]) k.window_(street, u, 4.3);
+    for (const side of [Math.PI / 2, -Math.PI / 2]) for (const u of [-1.2, 1.2]) k.window_(side, u, 4.3);
     k.door(street, 0);
     k.roof(h, color);
     solid(x, bz, w + 0.2, d + 0.2, h);
-    // porch
-    const pz = bz + front * (d / 2 + 1.7);
-    for (const u of [-4.8, -2, 2, 4.8]) {
-      add(new THREE.CylinderGeometry(0.2, 0.24, 3.4, 10), TRIM, x + u, 1.7, pz);
-      box(0.6, 0.18, 0.6, BRICK, x + u, 3.45, pz); solid(x + u, pz, 0.45, 0.45, 3.5);
-    }
-    box(w + 0.4, 0.3, 2.3, BRICK, x, 3.68, bz + front * (d / 2 + 1));
-    box(w + 0.4, 0.14, 2.5, TILE, x, 3.9, bz + front * (d / 2 + 1));
-    // dome
-    add(new THREE.CylinderGeometry(2.1, 2.1, 1.2, 16), color, x, h + 0.8, bz);
-    add(new THREE.SphereGeometry(2.25, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), TILE, x, h + 1.4, bz);
-    add(new THREE.ConeGeometry(0.2, 1.3, 8), GOLD, x, h + 4.2, bz);
-    // garden: two beds with shrubs, a path and a small pool
-    for (const u of [-3.8, 3.8]) {
-      box(3, 0.14, 1.8, 0x6f9b55, x + u, 0.12, z + front * 5.4);
-      for (const o of [-0.8, 0.8]) add(new THREE.IcosahedronGeometry(0.55), 0x3f7a3a, x + u + o, 0.6, z + front * 5.4);
-    }
-    box(2, 0.04, 4, 0xd8d0c0, x, 0.08, z + front * 4.6);
-    disc(1.1, 0xd8d0c0, x + 4, 0.11, z + front * 3.4); disc(0.85, 0x4bb3d6, x + 4, 0.14, z + front * 3.4);
-    return { x, z: pz + front * 0.6, sign: 4.7 };
+    add(new THREE.CylinderGeometry(1.6, 1.6, 1, 14), color, x, h + 0.7, bz);
+    add(new THREE.SphereGeometry(1.72, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), TILE, x, h + 1.2, bz);
+    add(new THREE.ConeGeometry(0.16, 1, 8), GOLD, x, h + 3.3, bz);
+    return { x, z: at(L + 0.45), sign: 3.9 };          // the name hangs over the gate
   }
   return { house, home };
 })();
