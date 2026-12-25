@@ -2285,24 +2285,24 @@ window.CARS = (() => {
 
   // ماشین‌های معمولی شهر (پارک‌شده و ترافیک)
   function town({ THREE, part, mat }, color) {
-    tyre ??= new THREE.CylinderGeometry(0.48, 0.48, 0.36, 18).rotateZ(Math.PI / 2);
-    hub ??= new THREE.CylinderGeometry(0.22, 0.22, 0.4, 10).rotateZ(Math.PI / 2);
+    tyre ??= new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18).rotateZ(Math.PI / 2);
+    hub ??= new THREE.CylinderGeometry(0.17, 0.17, 0.29, 10).rotateZ(Math.PI / 2);
     const g = new THREE.Group(), wheels = [];
-    part(2, 0.7, 4.2, color, 0, 0.8, 0, g);
-    part(1.8, 0.7, 2, color, 0, 1.5, -0.3, g);
-    part(1.84, 0.45, 1.7, 0x23313d, 0, 1.52, -0.3, g);
+    part(1.84, 0.55, 4.4, color, 0, 0.66, 0, g);        // بدنه
+    part(1.66, 0.55, 2.2, color, 0, 1.21, -0.3, g);     // اتاق (سقف حدود ۱٫۵ متر)
+    part(1.7, 0.36, 1.95, 0x23313d, 0, 1.22, -0.3, g);  // شیشه‌ها
     for (const a of [-1, 1]) {
-      for (const b of [-1.4, 1.4]) {
+      for (const b of [-1.45, 1.45]) {
         const pivot = new THREE.Group(), spin = new THREE.Group();
-        pivot.position.set(a * 1.08, 0.48, b);
+        pivot.position.set(a * 0.91, 0.36, b);
         spin.add(new THREE.Mesh(tyre, mat(0x17171c)), new THREE.Mesh(hub, mat(0xc9ccd2)));
-        part(0.42, 0.1, 0.5, 0x8a8d94, 0, 0, 0, spin);
+        part(0.31, 0.07, 0.36, 0x8a8d94, 0, 0, 0, spin);
         pivot.add(spin); g.add(pivot); wheels.push({ pivot, spin, front: b > 0 });
       }
-      part(0.4, 0.2, 0.05, 0xfff3b0, a * 0.65, 0.85, 2.12, g);
-      part(0.4, 0.2, 0.05, 0xd33a2c, a * 0.65, 0.85, -2.12, g);
+      part(0.38, 0.16, 0.05, 0xfff3b0, a * 0.6, 0.74, 2.22, g);
+      part(0.38, 0.16, 0.05, 0xd33a2c, a * 0.6, 0.74, -2.22, g);
     }
-    return { g, wheels };
+    return { g, wheels, radius: 0.36 };
   }
 
   // ماشین بازیکن (مدل سه‌بعدی، اندازه‌ها به میلی‌متر)
