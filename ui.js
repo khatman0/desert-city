@@ -8,7 +8,7 @@ canvas{display:block;touch-action:none}
 #speed{position:fixed;left:16px;top:160px;font-size:20px;text-shadow:0 1px 3px #000;direction:ltr}
 #msg{position:fixed;top:22%;width:100%;text-align:center;font-size:20px;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .3s;pointer-events:none}
 button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;padding:8px 22px;cursor:pointer}
-#pause{position:fixed;top:118px;right:10px;background:#000a;padding:4px 14px}
+#pause{position:fixed;top:158px;right:10px;background:#000a;padding:4px 14px}
 #menu{position:fixed;inset:0;background:#000b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px;line-height:2;overflow:auto}
 #menu h1{margin:0;font-size:34px;color:#ffd23f}
 #car{display:none;position:fixed;bottom:150px;right:12px;font-size:18px;padding:12px 24px;touch-action:none;box-shadow:0 3px 10px #0008}
@@ -35,10 +35,13 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 @media (orientation:portrait) and (pointer:coarse){body.playing #rotate{display:flex}}
 @media (max-height:480px){#chars .card{width:96px}.card img,.card .q{width:76px;height:110px}.card .q{line-height:110px}#select{gap:5px}}
 @media (max-height:480px){#menu{gap:3px;line-height:1.5;padding:6px;justify-content:safe center}#menu h1{font-size:22px;margin:0}#menu p{margin:1px 0;font-size:12px;line-height:1.5}#menu button:not(.card){padding:5px 16px;margin:2px;font-size:14px}#who{font-size:12px}}
+#hpbar{display:block;width:100%;height:8px;background:#0008;border-radius:4px;overflow:hidden}
+#hp{display:block;height:100%;width:100%;background:#4cd964}
+#dead{display:none;position:fixed;inset:0;z-index:15;background:#5a0000cc;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:2}
 </style>`);
 document.body.insertAdjacentHTML("afterbegin", `
 <canvas id="map" width="160" height="160"></canvas><div id="speed"></div>
-<div class="panel" id="stats">سکه: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span></div>
+<div class="panel" id="stats">سکه: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div></div>
 <button id="pause">توقف</button><button id="car"></button><div id="msg"></div>
 <div id="stick"><div id="knob"></div></div>
 <div class="touch" id="act"><button data-k="Space">پرش</button><button data-k="ShiftLeft">دویدن</button></div>
@@ -51,5 +54,6 @@ document.body.insertAdjacentHTML("afterbegin", `
 <div><button id="login">ورود</button> <button id="register">ثبت‌نام</button></div><div id="err"></div></div>
 <div id="select"><h2>کاراکترت را انتخاب کن</h2><div id="chars"></div>
 <div>فقط یک بار می‌توانی انتخاب کنی</div><button id="go" disabled>بزن بریم</button></div></div>
+<div id="dead">آسیب شدیدی دیدی<br>در حال رساندنت به بیمارستان...</div>
 <div id="rotate">📱↻<br>گوشی را افقی بگیر</div>
 `);
