@@ -531,7 +531,7 @@
       others.delete(k);
     };
     channel.on("broadcast", { event: "pos" }, ({ payload: p }) => {
-      if (!p || !Array.isArray(p.s) || p.s.length !== 6 || !p.s.every(Number.isFinite) || typeof p.n !== "string") return;
+      if (!p || !Array.isArray(p.s) || p.s.length < 6 || p.s.length > 37 || !p.s.every(Number.isFinite) || typeof p.n !== "string") return;
       let o = others.get(p.id);
       if (!o) {
         o = world2.add(p.n.slice(0, 16), p.c, p.s);
@@ -863,7 +863,7 @@
   function driveTo(car, goal, done) {
     const spot = car.spot, d = dir(spot.a, spot.b), span = Math.hypot(spot.b.x - spot.a.x, spot.b.z - spot.a.z);
     const first = route(spot.b, goal.a, spot.a);
-    car.drive = { s: 0, v: 0, o: 0, wait: 0, ghost: 0, cruise: 8, plan: first.slice(), goal, done };
+    car.drive = { s: 0, v: 0, o: 0, wait: 0, ghost: 0, cruise: car.spec?.cruise || 8, plan: first.slice(), goal, done };
     car.lead = { x: car.g.position.x, z: car.g.position.z };
     const out = at(spot.a, d, Math.min(spot.f + 7, span - STOP - 1), LANE);
     leg(car, spot.a, spot.b);
@@ -1013,7 +1013,7 @@
       const tag2 = nameTag2(label);
       tag2.visible = false;
       scene2.add(tag2);
-      const p = { g, tag: tag2, job, way: [], speed: rand(1.2, 1.5), t: rand(0, 6), timer: rand(1, 6), state: "idle", down: 0, ...extra };
+      const p = { g, tag: tag2, job, home0: { x, z }, way: [], speed: rand(1.2, 1.5), t: rand(0, 6), timer: rand(1, 6), state: "idle", down: 0, ...extra };
       people.push(p);
       return p;
     }
@@ -1183,12 +1183,26 @@
         } else if (arrived) p.state = "idle";
       }
     }
+    function respawn(p) {
+      p.dead = false;
+      p.way = [];
+      p.state = "idle";
+      p.timer = 3;
+      p.crossing = p.leaving = false;
+      if (p.job === "driver" || p.job === "resident") {
+        const d = any(doorsIn(cities[p.g.position.x > 220 ? 1 : 0]));
+        p.g.position.set(d.sx, 0, d.sz);
+      } else p.g.position.set(p.home0.x, 0, p.home0.z);
+    }
     function update2(dt, player, traffic2) {
       for (const p of people) {
         const g = p.g, hidden = p.state === "inside" || p.state === "drive";
         if (p.down > 0) {
           p.down -= dt;
-          if (p.down <= 0) g.rotation.x = 0;
+          if (p.down <= 0) {
+            g.rotation.x = 0;
+            if (p.dead) respawn(p);
+          } else p.tag.visible = false;
           continue;
         }
         p.moving = false;
@@ -1206,6 +1220,306 @@
     }
     const outdoors = () => people.filter((p) => p.state !== "inside" && p.state !== "drive");
     return { people, update: update2, outdoors, beside };
+  }
+
+  // police.js
+  var MAX_STARS = 5;
+  var SEE = 60;
+  var LOSE_AFTER = 14;
+  function createPolice({ scene: scene2, roads: roads2, makeCar: makeCar2, makeOfficer: makeOfficer2, pose: pose2, nameTag: nameTag2, settle: settle2, collide: collide2, groundH: groundH2, say: say2, onFine: onFine2, onArrest: onArrest2, onEscape: onEscape2 }) {
+    const units = [];
+    const S = { stars: 0, fled: false, grace: 0, lost: 0, spawn: 0, hold: 0, car: null, met: false, seen: { x: 0, z: 0 } };
+    let prev = null, time = 0;
+    const flat2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const pos = (o) => o.g.position;
+    const LEVEL = { light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
+    const TEXT = {
+      light: "از چراغ قرمز رد شدی! بزن کنار و منتظر پلیس بمان",
+      ram: "به ماشین پلیس کوبیدی!",
+      injure: "یک عابر را زخمی کردی! پلیس دنبالت است",
+      kill: "یک نفر را کشتی! پلیس دنبالت است",
+      cop: "مأمور پلیس را کشتی!"
+    };
+    function crime(type, P2) {
+      let stars = Math.max(S.stars, LEVEL[type]);
+      if (S.stars && (type === "kill" || type === "injure" || type === "light")) stars = Math.max(stars, S.stars + 1);
+      stars = Math.min(MAX_STARS, stars);
+      if (!S.stars) {
+        S.fled = false;
+        S.car = null;
+        S.spawn = 1.5;
+        S.grace = stars === 1 ? 15 : 8;
+      } else if (S.stars === 1 && stars > 1) S.grace = Math.min(S.grace, 8);
+      if (P2.car) S.car = P2.car;
+      S.stars = stars;
+      S.lost = 0;
+      S.seen = { x: P2.x, z: P2.z };
+      say2(TEXT[type]);
+    }
+    function checkRedLight(P2) {
+      const now = P2.car ? { x: P2.x, z: P2.z } : null, was = prev;
+      prev = now;
+      if (!now || !was || Math.abs(P2.car.v) < 2) return;
+      const L = lights(), line = STOP - 1;
+      for (const n of roads2.nodes) {
+        if (!n.lit) continue;
+        const ax = Math.abs(now.x - n.x), az = Math.abs(now.z - n.z);
+        if (ax > STOP + 3 || az > STOP + 3) continue;
+        const px = Math.abs(was.x - n.x), pz = Math.abs(was.z - n.z);
+        if (az < 6 && px > line && ax <= line && L.ew === "r" || ax < 6 && pz > line && az <= line && L.ns === "r") return crime("light", P2);
+      }
+    }
+    const nearestNode = (p) => roads2.nodes.reduce((a, b) => flat2(b, p) < flat2(a, p) ? b : a);
+    function route3(from, to) {
+      const back2 = /* @__PURE__ */ new Map([[from, null]]), queue = [from];
+      for (const n of queue) {
+        if (n === to) break;
+        for (const m of n.next) if (!back2.has(m)) {
+          back2.set(m, n);
+          queue.push(m);
+        }
+      }
+      const out = [];
+      for (let n = to; n; n = back2.get(n)) out.unshift({ x: n.x, z: n.z });
+      return out;
+    }
+    function clear(a, b) {
+      const d = flat2(a, b), steps = Math.ceil(d / 1.5);
+      for (let k = 1; k < steps; k++) {
+        const x = a.x + (b.x - a.x) * k / steps, z = a.z + (b.z - a.z) * k / steps;
+        if (collide2(x, z, 1.1, groundH2(x, z) + 0.3)) return false;
+      }
+      return true;
+    }
+    function spawn(P2) {
+      const free = (n2) => units.every((u) => flat2(pos(u.car), n2) > 12);
+      let list = roads2.nodes.filter((n2) => {
+        const d = flat2(n2, P2);
+        return d > 55 && d < 120 && free(n2);
+      });
+      if (!list.length) list = roads2.nodes.filter((n2) => flat2(n2, P2) > 40 && free(n2));
+      if (!list.length) return;
+      const n = list[Math.floor(Math.random() * list.length)];
+      const car = makeCar2(n.x, n.z), officer = makeOfficer2(), tag2 = nameTag2("پلیس");
+      officer.visible = false;
+      tag2.visible = false;
+      scene2.add(tag2);
+      units.push({ car, officer, tag: tag2, v: 0, way: [], think: 0, foot: false, down: 0, t: 0 });
+    }
+    function remove(u) {
+      scene2.remove(u.car.g, u.officer, u.tag);
+      units.splice(units.indexOf(u), 1);
+    }
+    function end() {
+      while (units.length) remove(units[0]);
+      S.stars = 0;
+      S.fled = false;
+      S.lost = 0;
+      S.hold = 0;
+      S.car = null;
+      S.met = false;
+    }
+    function drive(u, P2, dt) {
+      const c = u.car, at2 = pos(c), seen = S.lost < 4;
+      const goal = seen ? { x: P2.x, z: P2.z } : S.seen;
+      const d = flat2(at2, goal), stopAt = P2.car ? 6 : 8;
+      if ((u.think -= dt) <= 0) {
+        u.think = 0.8;
+        u.direct = d < 30 && clear(at2, goal);
+        if (!u.direct) {
+          const way = route3(nearestNode(at2), nearestNode(goal));
+          if (way.length > 1 && flat2(at2, way[1]) < flat2(way[0], way[1]) + 2) way.shift();
+          way.push({ x: goal.x, z: goal.z });
+          u.way = way;
+        }
+      }
+      const to = u.direct ? goal : u.way[0];
+      const near = d < stopAt && (u.direct || clear(at2, goal));
+      const max = 17 + S.stars * 2.8;
+      const want = !to || near || !seen && d < 8 ? 0 : u.way.length > 1 && !u.direct && flat2(at2, to) < 9 ? 11 : max;
+      u.v += Math.max(-30 * dt, Math.min(9 * dt, want - u.v));
+      if (u.v > 0.3 && to) {
+        const l = flat2(at2, to), step = Math.min(u.v * dt, l);
+        const x = at2.x + (to.x - at2.x) / (l || 1) * step, z = at2.z + (to.z - at2.z) / (l || 1) * step;
+        if (u.direct && collide2(x, z, 1.1, groundH2(x, z) + 0.3)) {
+          u.v = 0;
+          u.direct = false;
+          u.think = 0;
+        } else {
+          const yaw = Math.atan2(to.x - at2.x, to.z - at2.z);
+          if (l > 0.3) c.yaw += Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw)) * Math.min(1, dt * 8);
+          at2.x = x;
+          at2.z = z;
+          for (const w of c.wheels) w.spin.rotation.x += step / (c.radius || 0.36);
+        }
+        if (!u.direct && flat2(at2, to) < 1.5) u.way.shift();
+      }
+      settle2(c);
+      if (seen && u.v < 1 && d < 14 && (!P2.car || Math.abs(P2.car.v) < 1.5)) {
+        u.foot = true;
+        u.officer.visible = true;
+        u.officer.position.set(at2.x - Math.cos(c.yaw) * 1.7, groundH2(at2.x, at2.z), at2.z + Math.sin(c.yaw) * 1.7);
+      }
+    }
+    function walk(u, P2, dt) {
+      const g = u.officer, d = flat2(g.position, P2), stop = P2.car ? 2.2 : 1.2;
+      if (d > 20 || P2.car && Math.abs(P2.car.v) > 4) {
+        u.foot = false;
+        g.visible = false;
+        u.think = 0;
+        return;
+      }
+      let moving = false;
+      if (d > stop) {
+        const v = Math.min(d - stop, 6.5 * dt), x = g.position.x + (P2.x - g.position.x) / d * v, z = g.position.z + (P2.z - g.position.z) / d * v;
+        if (!collide2(x, g.position.z, 0.4, g.position.y)) g.position.x = x;
+        if (!collide2(g.position.x, z, 0.4, g.position.y)) g.position.z = z;
+        moving = true;
+      }
+      g.position.y = Math.max(groundH2(g.position.x, g.position.z), Math.min(P2.y, g.position.y + 4 * dt));
+      g.rotation.y = Math.atan2(P2.x - g.position.x, P2.z - g.position.z);
+      u.t += dt * 9;
+      pose2(g, u.t, moving ? 0.9 : 0);
+    }
+    function update2(dt, P2) {
+      time += dt;
+      checkRedLight(P2);
+      if (!S.stars) return;
+      let dmin = Infinity;
+      for (const u of units) dmin = Math.min(dmin, flat2(pos(u.car), P2), u.foot ? flat2(u.officer.position, P2) : Infinity);
+      if (dmin < SEE) {
+        S.lost = 0;
+        S.seen = { x: P2.x, z: P2.z };
+      } else if (S.met) S.lost += dt;
+      const moving = P2.car ? Math.abs(P2.car.v) > 3 : P2.moving;
+      if (!S.fled && moving && (S.grace -= dt) <= 0) {
+        S.fled = true;
+        S.stars = Math.min(MAX_STARS, Math.max(2, S.stars + (S.stars === 1 ? 1 : 0)));
+        say2("داری فرار می‌کنی! ماشینت توقیف می‌شود");
+      }
+      if (S.fled && P2.car) S.car = P2.car;
+      for (const u of [...units]) if (flat2(pos(u.car), P2) > 220 || units.indexOf(u) >= S.stars) remove(u);
+      if (units.length < S.stars && S.lost < 6 && (S.spawn -= dt) <= 0) {
+        spawn(P2);
+        S.spawn = 1.2;
+        S.met = true;
+      }
+      let caught = false;
+      for (const u of units) {
+        const tagAt = u.foot ? u.officer.position : null;
+        u.tag.visible = !!tagAt && u.down <= 0;
+        if (tagAt) u.tag.position.set(tagAt.x, tagAt.y + 2.1, tagAt.z);
+        const on = Math.floor(time * 6) % 2;
+        u.car.bar?.forEach((m, i) => m.visible = i === on);
+        if (u.down > 0) continue;
+        if (u.foot) walk(u, P2, dt);
+        else drive(u, P2, dt);
+        if (u.foot && flat2(u.officer.position, P2) < (P2.car ? 2.8 : 1.7) && Math.abs(u.officer.position.y - P2.y) < 1.5 && (!P2.car || Math.abs(P2.car.v) < 1.5)) caught = true;
+      }
+      S.hold = caught ? S.hold + dt : Math.max(0, S.hold - dt);
+      if (S.hold > 1.2) {
+        const info = { stars: S.stars, fled: S.fled, car: S.fled ? S.car : null };
+        end();
+        return info.stars === 1 && !info.fled ? onFine2(info) : onArrest2(info);
+      }
+      if (S.lost > LOSE_AFTER) {
+        const info = { stars: S.stars, fled: true, car: S.car || P2.car };
+        end();
+        onEscape2(info);
+      }
+    }
+    function runOver(P2) {
+      for (const u of units) {
+        if (u.down > 0) {
+          continue;
+        }
+        if (!u.foot || Math.hypot(u.officer.position.x - P2.x, u.officer.position.z - P2.z) >= 2.3) continue;
+        u.down = 1e9;
+        u.officer.rotation.x = -Math.PI / 2;
+        crime("cop", P2);
+      }
+    }
+    const remote = /* @__PURE__ */ new Set();
+    const encode = () => !S.stars ? [] : [S.stars, ...units.flatMap((u) => [
+      pos(u.car).x,
+      pos(u.car).z,
+      u.car.yaw,
+      u.down > 0 ? 2 : u.foot ? 1 : 0,
+      u.officer.position.x,
+      u.officer.position.z
+    ])];
+    function hide(o) {
+      if (!o.law) return;
+      for (const u of o.law.units) scene2.remove(u.car.g, u.officer);
+      if (o.law.tag) scene2.remove(o.law.tag);
+      remote.delete(o.law);
+      o.law = null;
+    }
+    function show(o, data, k, dt, head) {
+      const stars = Math.min(MAX_STARS, Math.floor(data[0]) || 0);
+      if (stars < 1) return hide(o);
+      const law = o.law ??= { units: [], stars: 0, tag: null };
+      remote.add(law);
+      if (law.stars !== stars) {
+        if (law.tag) scene2.remove(law.tag);
+        law.tag = nameTag2("★".repeat(stars));
+        law.stars = stars;
+        scene2.add(law.tag);
+      }
+      law.tag.position.set(head.x, head.y + 0.45, head.z);
+      const n = Math.min(MAX_STARS, Math.floor((data.length - 1) / 6));
+      while (law.units.length > n) {
+        const u = law.units.pop();
+        scene2.remove(u.car.g, u.officer);
+      }
+      const on = Math.floor(performance.now() / 170) % 2;
+      for (let i = 0; i < n; i++) {
+        const [x, z, yaw, foot, ox, oz] = data.slice(1 + i * 6, 7 + i * 6);
+        let u = law.units[i];
+        if (!u) {
+          u = law.units[i] = { car: makeCar2(x, z), officer: makeOfficer2(), t: 0, foot: false };
+          u.car.yaw = yaw;
+        }
+        const c = u.car, at2 = pos(c), far = Math.hypot(x - at2.x, z - at2.z) > 25, f = far ? 1 : k;
+        const step = Math.hypot(x - at2.x, z - at2.z) * f;
+        at2.x += (x - at2.x) * f;
+        at2.z += (z - at2.z) * f;
+        c.yaw += Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw)) * f;
+        settle2(c);
+        for (const w of c.wheels) w.spin.rotation.x += step / (c.radius || 0.36);
+        c.bar?.forEach((m, j) => m.visible = j === on);
+        const g = u.officer;
+        g.visible = foot > 0;
+        if (foot > 0) {
+          if (!u.foot) g.position.set(ox, groundH2(ox, oz), oz);
+          const dx = ox - g.position.x, dz = oz - g.position.z, moving = Math.hypot(dx, dz) > 0.25;
+          g.position.x += dx * k;
+          g.position.z += dz * k;
+          g.position.y = Math.max(groundH2(g.position.x, g.position.z), head.y - 2.3);
+          if (moving) g.rotation.y = Math.atan2(dx, dz);
+          g.rotation.x = foot === 2 ? -Math.PI / 2 : 0;
+          u.t += dt * 9;
+          pose2(g, u.t, moving && foot === 1 ? 0.9 : 0);
+        }
+        u.foot = foot > 0;
+      }
+    }
+    const remoteCars = () => [...remote].flatMap((l) => l.units.map((u) => u.car));
+    const remoteOfficers = () => [...remote].flatMap((l) => l.units.filter((u) => u.officer.visible && u.officer.rotation.x === 0).map((u) => u.officer));
+    return {
+      state: S,
+      units,
+      crime,
+      update: update2,
+      runOver,
+      end,
+      LOSE_AFTER,
+      encode,
+      show,
+      hide,
+      cars: () => units.map((u) => u.car).concat(remoteCars()),
+      officers: () => units.filter((u) => u.foot && u.down <= 0).map((u) => u.officer).concat(remoteOfficers())
+    };
   }
 
   // game.js
@@ -1448,12 +1762,33 @@
   }
   var HOME_BLOCKS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
   var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
+  var STATION = { i: -3, j: 0, x: -110, z: 9 };
+  var IMPOUND = [[-118, 15], [-102, 15], [-110, 15]];
+  function station(cx, cz) {
+    const WALL = 14278112, GREEN = 1532986, GLASS = 3104115, bz = cz + 8, front2 = bz - 5;
+    box2(24, 7.5, 10, WALL, cx, 3.75, bz);
+    solid(cx, bz, 24, 10, 7.5);
+    box2(24.4, 1, 10.4, GREEN, cx, 7.6, bz);
+    for (const y of [2.4, 5.4]) for (const u of [-9, -5, 5, 9]) box2(2, 1.6, 0.12, GLASS, cx + u, y, front2 - 0.05);
+    box2(2.8, 2.8, 0.14, GLASS, cx, 1.4, front2 - 0.06);
+    box2(5, 0.3, 1.8, GREEN, cx, 3.2, front2 - 0.9);
+    box2(26, 0.05, 13, 5593183, cx, 0.05, cz - 7);
+    for (const u of [-13, 13]) for (let k = 0; k < 5; k++) box2(0.25, 1.1, 0.25, GREEN, cx + u, 0.55, cz - 13 + k * 3);
+    for (const [text, y, z, x] of [["کلانتری", 9.6, front2, cx], ["پارکینگ توقیف", 2.3, cz - 13, cx - 11]]) {
+      const sign = nameTag(text);
+      sign.material.depthTest = true;
+      sign.scale.multiplyScalar(text.length > 8 ? 3 : 5);
+      sign.position.set(x, y, z);
+      scene.add(sign);
+    }
+  }
   var api = { THREE: THREE5, add, box: box2, solid, disc, rnd, pick };
   var homes = [];
   var doors = [];
   for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
     if (i === HOSPITAL.i && j === HOSPITAL.j) hospital(cx, cz);
+    else if (i === STATION.i && j === STATION.j) station(cx, cz);
     else if (i === 0 && j === 0) {
       disc(15, 7314261, cx, 0.02, cz);
       add(new THREE5.CylinderGeometry(5, 5.4, 0.8, 16), 14209216, cx, 0.4, cz);
@@ -1606,13 +1941,25 @@
   var carApi = { THREE: THREE5, part, mat, toCreasedNormals: import_BufferGeometryUtils.toCreasedNormals };
   var tyreGeo = new THREE5.CylinderGeometry(0.48, 0.48, 0.36, 18).rotateZ(Math.PI / 2);
   var hubGeo = new THREE5.CylinderGeometry(0.22, 0.22, 0.4, 10).rotateZ(Math.PI / 2);
-  function makeCar(color, x, z, yaw) {
-    const car = window.CARS ? CARS.town(carApi, color) : boxCar(color);
+  var SPECS = {
+    peykan: { name: "پیکان", max: 16, boost: 20, acc: 9, cruise: 6.5 },
+    pickup: { name: "وانت", max: 17, boost: 22, acc: 10, cruise: 7 },
+    samand: { name: "سمند", max: 22, boost: 28, acc: 13, cruise: 8 },
+    p206: { name: "۲۰۶", max: 24, boost: 31, acc: 15, cruise: 8.5 },
+    suv: { name: "شاسی‌بلند", max: 23, boost: 29, acc: 12, cruise: 8 },
+    sport: { name: "اسپرت", max: 31, boost: 41, acc: 19, cruise: 10 },
+    police: { name: "پلیس", max: 28, boost: 33, acc: 14, cruise: 9 },
+    r8: { name: "R8 (ماشین خودت)", max: 33, boost: 46, acc: 21, cruise: 10 }
+  };
+  var KINDS = ["samand", "peykan", "p206", "pickup", "suv", "samand", "sport", "p206", "peykan"];
+  var carCount = 0;
+  function makeCar(color, x, z, yaw, kind = KINDS[carCount++ % KINDS.length]) {
+    const car = window.CARS ? CARS.town(carApi, color, kind) : boxCar(color);
     car.g.rotation.order = "YXZ";
     car.g.position.set(x, 0, z);
     car.g.rotation.y = yaw;
     scene.add(car.g);
-    return { ...car, yaw, v: 0 };
+    return { ...car, yaw, v: 0, spec: SPECS[kind] };
   }
   function boxCar(color) {
     const g = new THREE5.Group(), wheels = [];
@@ -1646,8 +1993,8 @@
     car.g.position.set(4.9, 0, 24);
     car.g.rotation.y = Math.PI;
     scene.add(car.g);
-    parked[0] = { ...car, yaw: Math.PI, v: 0 };
-  } else parked[0] = makeCar(12597547, 4.9, 24, Math.PI);
+    parked[0] = { ...car, yaw: Math.PI, v: 0, spec: SPECS.r8 };
+  } else parked[0] = { ...makeCar(12597547, 4.9, 24, Math.PI), spec: SPECS.r8 };
   var traffic = [];
   var roads = createRoads(CITIES, BLOCK);
   {
@@ -1666,7 +2013,7 @@
       edge(484, -44, 484, 0)
     ].forEach(([a, b], i) => {
       const c = makeCar(COLORS[i], 0, 0, 0);
-      startCruise(c, a, b, 7.5 + i % 3);
+      startCruise(c, a, b, c.spec.cruise);
       traffic.push(c);
     });
   }
@@ -1703,11 +2050,33 @@
       return c;
     } }
   });
+  function makeOfficer() {
+    const g = person(2055224, 1519647);
+    part(0.54, 0.14, 0.56, 1519647, 0, 2.24, 0.04, g);
+    return g;
+  }
+  var police = createPolice({
+    scene,
+    roads,
+    makeOfficer,
+    pose,
+    nameTag,
+    settle,
+    collide,
+    groundH,
+    makeCar: (x, z) => makeCar(16053492, x, z, 0, "police"),
+    say: (t) => say(t),
+    onFine,
+    onArrest,
+    onEscape
+  });
   var clock = 0;
   function updateTraffic(dt) {
     clock += dt;
     const others = [];
     for (const c of traffic.concat(parked)) others.push({ x: c.g.position.x, z: c.g.position.z, car: c, still: !c.drive });
+    for (const c of police.cars()) others.push({ x: c.g.position.x, z: c.g.position.z, car: c, still: false });
+    for (const o of police.officers()) others.push({ x: o.position.x, z: o.position.z, still: false });
     if (!P.car) others.push({ x: P.x, z: P.z, still: !P.moving });
     for (const p of life.outdoors()) others.push({ x: p.g.position.x, z: p.g.position.z, still: false });
     if (net) {
@@ -1828,6 +2197,7 @@
   function togglePause() {
     if (!started) return;
     paused = !paused;
+    if (paused) sound(false);
     $("menu").style.display = paused ? "flex" : "none";
     $("start").textContent = "ادامه";
   }
@@ -1861,7 +2231,8 @@
   var world = {
     state() {
       const c = P.car, i = c ? parked.indexOf(c) : -1;
-      return c ? [c.g.position.x, c.g.position.y, c.g.position.z, c.yaw, i < 5 ? i : 9, Math.abs(c.v)] : [P.x, P.y, P.z, P.yaw, -1, P.moving ? 1 : 0];
+      const me = c ? [c.g.position.x, c.g.position.y, c.g.position.z, c.yaw, i < 5 ? i : 9, Math.abs(c.v)] : [P.x, P.y, P.z, P.yaw, -1, P.moving ? 1 : 0];
+      return me.concat(police.encode()).map((v) => Math.round(v * 100) / 100);
     },
     add(name, id2, s) {
       const ch = CHARACTERS.find((c) => c.id === id2);
@@ -1873,6 +2244,7 @@
       return o;
     },
     remove(o) {
+      police.hide(o);
       scene.remove(o.g, o.tag);
       if (o.own) scene.remove(o.own.g);
       inUse.delete(o.car);
@@ -1884,7 +2256,7 @@
     if (!net) return;
     const k = Math.min(1, dt * 12);
     for (const o of net.others.values()) {
-      const [x, y, z, yaw, i, moving] = o.target;
+      const [x, y, z, yaw, i, moving, ...law] = o.target;
       o.car = i < 0 ? null : parked[i] && i < 5 ? parked[i] : o.own ??= makeCar(3895249, x, z, yaw);
       if (o.own) o.own.g.visible = o.car === o.own;
       const body = o.car ? o.car.g : o.g;
@@ -1905,6 +2277,7 @@
         animate(o.g, o.phase, moving ? 0.8 : 0);
       }
       o.tag.position.set(body.position.x, body.position.y + (o.car ? 2.3 : 2.15), body.position.z);
+      police.show(o, law, k, dt, o.tag.position);
     }
   }
   function play(character) {
@@ -1917,6 +2290,15 @@
     try {
       P.hp = Number(localStorage.getItem(hpKey())) || 100;
     } catch {
+    }
+    let left = 0;
+    try {
+      left = Number(localStorage.getItem(poundKey())) || 0;
+    } catch {
+    }
+    if (left > 0) {
+      lock(parked[0], HOME_SPOT);
+      pound.left = left;
     }
     myHome = homes.length ? homes[(user.house || 0) % homes.length] : null;
     showHomes();
@@ -1951,6 +2333,11 @@
   }
   var screen_ = window.screen;
   $("start").onclick = async () => {
+    try {
+      audio ??= new AudioContext();
+      audio.resume();
+    } catch {
+    }
     landscape();
     if (started) return togglePause();
     await session2;
@@ -2012,7 +2399,7 @@
     for (const s of [1, -1]) {
       const px = x + fx * s, pz = z + fz * s;
       if (collide(px, pz, 1.05, groundH(px, pz) + 0.3)) return true;
-      for (const o of parked.concat(traffic)) {
+      for (const o of parked.concat(traffic, police.cars())) {
         if (o === car) continue;
         const d = Math.hypot(o.g.position.x - px, o.g.position.z - pz);
         if (d < 2.2 && d < Math.hypot(o.g.position.x - car.g.position.x - fx * s, o.g.position.z - car.g.position.z - fz * s)) return true;
@@ -2039,8 +2426,16 @@
     P.safe = 1.5;
     saveHp();
     if (P.hp > 0) return say(`ماشین بهت زد! ${n.toLocaleString("fa")}- جان`);
+    if (police.state.stars) {
+      const { fled, car } = police.state;
+      police.end();
+      if (fled && car) impound(car);
+    }
     P.dead = 3.5;
     hero.rotation.x = -Math.PI / 2;
+    hero.visible = true;
+    $("dead").className = "";
+    $("dead").innerHTML = "آسیب شدیدی دیدی<br>در حال رساندنت به بیمارستان...";
     $("dead").style.display = "flex";
     if (M2.carrying) {
       M2.carrying = false;
@@ -2087,6 +2482,119 @@
       return damage(Math.min(100, Math.round(v * 4)));
     }
   }
+  var DAY_LEN = 240;
+  var HOME_SPOT = { x: 4.9, z: 24, yaw: Math.PI };
+  var pound = { left: 0, cars: [], saved: 0 };
+  var poundKey = () => "desertcity.pound." + (user?.name || "");
+  var savePound = () => {
+    try {
+      localStorage.setItem(poundKey(), Math.ceil(pound.left));
+    } catch {
+    }
+  };
+  var fa = (n) => Math.round(n).toLocaleString("fa");
+  function place(c, x, z, yaw) {
+    c.yaw = yaw;
+    c.v = 0;
+    c.g.position.set(x, 0, z);
+    settle(c);
+  }
+  function lock(c, back2) {
+    if (pound.cars.some((p) => p.c === c)) return;
+    const [x, z] = IMPOUND[pound.cars.length % IMPOUND.length];
+    c.locked = true;
+    pound.cars.push({ c, back: back2 });
+    place(c, x, z, 0);
+  }
+  function impound(car) {
+    if (P.car) {
+      P.car = null;
+      hero.visible = true;
+      P.x = car ? car.g.position.x + 2.4 : P.x;
+      P.y = groundH(P.x, P.z);
+    }
+    if (car && car !== parked[0]) lock(car, { x: car.g.position.x, z: car.g.position.z, yaw: car.yaw });
+    lock(parked[0], HOME_SPOT);
+    pound.left = DAY_LEN * 2;
+    savePound();
+  }
+  function updatePound(dt) {
+    if (pound.left <= 0) return;
+    if ((pound.saved += dt) > 5) {
+      pound.saved = 0;
+      savePound();
+    }
+    if ((pound.left -= dt) > 0) return;
+    for (const { c, back: back2 } of pound.cars) {
+      c.locked = false;
+      if (!inUse.has(c)) place(c, back2.x, back2.z, back2.yaw);
+    }
+    pound.cars = [];
+    pound.left = 0;
+    savePound();
+    say("توقیف تمام شد؛ ماشینت سر جایش است");
+  }
+  var payFine = (n) => {
+    M2.money = Math.max(0, M2.money - n);
+  };
+  function onFine() {
+    payFine(200);
+    say(`پلیس جریمه‌ات کرد: ${fa(200)} سکه. حالا می‌توانی بروی`);
+  }
+  function onEscape({ car }) {
+    if (car) {
+      impound(car);
+      say("از دست پلیس در رفتی، ولی پلاک ثبت شد: ماشینت ۲ روز توقیف است");
+    } else say("پلیس ردت را گم کرد");
+  }
+  function onArrest({ stars, fled, car }) {
+    const fine = stars * 300;
+    payFine(fine);
+    if (fled && car) impound(car);
+    if (P.car) {
+      P.car.v = 0;
+      P.car = null;
+    }
+    if (M2.carrying) {
+      M2.carrying = false;
+      nextTarget();
+    }
+    P.dead = 4;
+    P.jail = true;
+    hero.visible = true;
+    $("dead").className = "jail";
+    $("dead").style.display = "flex";
+    $("dead").innerHTML = `بازداشت شدی<br>جریمه: ${fa(fine)} سکه` + (fled && car ? "<br>ماشینت ۲ روز توقیف شد" : "");
+  }
+  function release_() {
+    P.dead = 0;
+    P.jail = false;
+    P.safe = 3;
+    P.x = STATION.x;
+    P.z = STATION.z;
+    P.y = groundH(P.x, P.z);
+    P.vy = 0;
+    P.yaw = Math.PI;
+    camYaw = Math.PI;
+    $("dead").style.display = "none";
+    say("آزاد شدی");
+  }
+  var audio = null;
+  var siren = null;
+  var sirenGain = null;
+  function sound(on) {
+    if (!audio) return;
+    if (!siren) {
+      siren = audio.createOscillator();
+      siren.type = "triangle";
+      sirenGain = audio.createGain();
+      sirenGain.gain.value = 0;
+      siren.connect(sirenGain).connect(audio.destination);
+      siren.start();
+    }
+    siren.frequency.value = Math.floor(performance.now() / 500) % 2 ? 660 : 880;
+    sirenGain.gain.value = on ? 0.04 : 0;
+  }
   function useCar() {
     if (paused || P.dead > 0) return;
     if (P.car) {
@@ -2118,6 +2626,7 @@
     }
     if (!best) return say("ماشینی نزدیکت نیست");
     if (inUse.has(best)) return say("این ماشین دست بازیکن دیگری است");
+    if (best.locked) return say("این ماشین توقیف است");
     if (traffic.includes(best)) {
       release(best);
       const p = best.owner;
@@ -2161,17 +2670,19 @@
     const fwd = I.y, side = I.x;
     idle += dt;
     if (P.dead > 0) {
-      if ((P.dead -= dt) <= 0) revive();
+      if ((P.dead -= dt) <= 0) P.jail ? release_() : revive();
     } else if (P.car) {
-      const c = P.car, max = keys.ShiftLeft || keys.ShiftRight ? 34 : 24;
-      c.v += fwd * (fwd * c.v < 0 ? 34 : 14) * dt;
+      const c = P.car, spec = c.spec || SPECS.samand, max = keys.ShiftLeft || keys.ShiftRight ? spec.boost : spec.max;
+      c.v += fwd * (fwd * c.v < 0 ? 34 : spec.acc) * dt;
       if (!fwd) c.v *= Math.pow(0.4, dt);
       if (keys.Space) c.v *= Math.pow(0.04, dt);
       c.v = Math.max(-8, Math.min(max, c.v));
       const yaw = c.yaw - side * 2.1 * dt * Math.max(-1, Math.min(1, c.v / 9));
       const x = c.g.position.x + Math.sin(yaw) * c.v * dt, z = c.g.position.z + Math.cos(yaw) * c.v * dt;
-      if (carBlocked(c, x, z, yaw)) c.v *= -0.25;
-      else {
+      if (carBlocked(c, x, z, yaw)) {
+        if (Math.abs(c.v) > 6 && police.cars().some((o) => Math.hypot(o.g.position.x - x, o.g.position.z - z) < 4.5)) police.crime("ram", P);
+        c.v *= -0.25;
+      } else {
         c.yaw = yaw;
         c.g.position.x = x;
         c.g.position.z = z;
@@ -2226,12 +2737,16 @@
     updateHealth(dt);
     life.update(dt, P, traffic);
     for (const n of life.outdoors()) {
-      if (n.down > 0 || !P.car || Math.abs(P.car.v) <= 5 || Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) >= 2.3) continue;
-      n.down = 4;
+      if (n.down > 0 || !P.car || Math.abs(P.car.v) <= 4 || Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) >= 2.3) continue;
+      n.dead = Math.abs(P.car.v) > 9;
+      n.down = n.dead ? 20 : 5;
       n.g.rotation.x = -Math.PI / 2;
-      M2.money = Math.max(0, M2.money - 50);
-      say("مراقب عابرها باش! ۵۰- سکه");
+      police.crime(n.dead ? "kill" : "injure", P);
     }
+    if (P.car && Math.abs(P.car.v) > 4) police.runOver(P);
+    if (P.dead <= 0) police.update(dt, P);
+    updatePound(dt);
+    sound(police.cars().some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 90));
     if (P.dead > 0) return;
     if (M2.carrying) {
       M2.time -= dt;
@@ -2299,6 +2814,14 @@
     $("done").textContent = M2.done.toLocaleString("fa");
     const dist = Math.round(Math.hypot(marker.position.x - P.x, marker.position.z - P.z)).toLocaleString("fa");
     $("task").textContent = M2.carrying ? `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه` : `برداشتن بسته: ${dist} متر`;
+    const S = police.state;
+    $("stars").style.display = S.stars ? "block" : "none";
+    $("stars").textContent = "★".repeat(S.stars) + "☆".repeat(MAX_STARS - S.stars);
+    $("stars").style.opacity = S.lost > 0 && Math.floor(performance.now() / 300) % 2 ? 0.35 : 1;
+    $("law").textContent = !S.stars ? "" : S.lost > 2 ? `پلیس گمت کرده: ${fa(Math.ceil(police.LOSE_AFTER - S.lost))} ثانیه` : S.fled ? "تحت تعقیب!" : (S.stars === 1 ? "بزن کنار و صبر کن: " : "تسلیم شو: ") + fa(Math.ceil(S.grace));
+    const left = Math.ceil(pound.left);
+    $("pound").textContent = left > 0 ? `توقیف ماشین: ${fa(Math.ceil(left / DAY_LEN))} روز (${fa(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])})` : "";
+    $("carName").textContent = P.car?.spec ? `${P.car.spec.name} — حداکثر ${fa(P.car.spec.boost * 3.6)}` : "";
     $("speed").textContent = P.car ? Math.round(Math.abs(P.car.v) * 3.6).toLocaleString("fa") + " km/h" : "";
     map.save();
     map.clearRect(0, 0, 160, 160);
@@ -2343,6 +2866,10 @@
     map.fillStyle = "#d62f2f";
     map.fillRect(HOSPITAL.x - 5, HOSPITAL.z - 1.5, 10, 3);
     map.fillRect(HOSPITAL.x - 1.5, HOSPITAL.z - 5, 3, 10);
+    map.fillStyle = "#17643a";
+    map.fillRect(STATION.x - 6, STATION.z + 7, 12, 12);
+    const blink = Math.floor(performance.now() / 250) % 2 ? "#ff3b30" : "#3b7bff";
+    for (const c of police.cars()) dot(c.g.position.x, c.g.position.z, blink, 5);
     map.restore();
     const a = camYaw - Math.PI, dx = (marker.position.x - P.x) * 0.8, dz = (marker.position.z - P.z) * 0.8;
     let mx = dx * Math.cos(a) - dz * Math.sin(a), my = dx * Math.sin(a) + dz * Math.cos(a);
@@ -2367,7 +2894,7 @@
     showLights();
     renderer.render(scene, camera);
   });
-  window.__game = { traffic, damage, get net() {
+  window.__game = { police, pound, traffic, damage, get net() {
     return net;
   }, people: life.people, camera, scene, get hero() {
     return hero;
