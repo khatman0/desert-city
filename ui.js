@@ -10,6 +10,8 @@ canvas{display:block;touch-action:none}
 #law{color:#ff8a7a} #pound{color:#ffcc66}
 #carName{position:fixed;left:16px;top:188px;font-size:13px;text-shadow:0 1px 3px #000}
 #dead.jail{background:#0a1f3acc}
+#job{display:none;position:fixed;bottom:208px;right:12px;font-size:16px;padding:10px 18px;background:#1f7a3d;touch-action:none;box-shadow:0 3px 10px #0008}
+@media (max-height:480px){#job{bottom:92px;right:150px}}
 #msg{position:fixed;top:22%;width:100%;text-align:center;font-size:20px;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .3s;pointer-events:none}
 button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;padding:8px 22px;cursor:pointer}
 #pause{position:fixed;top:10px;left:162px;background:#000a;padding:4px 14px}
@@ -41,13 +43,16 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 @media (max-height:480px){#menu{gap:3px;line-height:1.5;padding:6px;justify-content:safe center}#menu h1{font-size:22px;margin:0}#menu p{margin:1px 0;font-size:12px;line-height:1.5}#menu button:not(.card){padding:5px 16px;margin:2px;font-size:14px}#who{font-size:12px}}
 #hpbar{display:block;width:100%;height:8px;background:#0008;border-radius:4px;overflow:hidden}
 #hp{display:block;height:100%;width:100%;background:#4cd964}
+#fuelRow{display:none}
+#fuelbar{display:block;width:100%;height:8px;background:#0008;border-radius:4px;overflow:hidden}
+#fuel{display:block;height:100%;width:100%;background:#ffb020}
 #dead{display:none;position:fixed;inset:0;z-index:15;background:#5a0000cc;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:2}
 @media (max-height:480px){#stats{font-size:12px;line-height:1.5;padding:4px 10px}#stars{font-size:15px}}
 </style>`);
 document.body.insertAdjacentHTML("afterbegin", `
 <canvas id="map" width="160" height="160"></canvas><div id="speed"></div><div id="carName"></div>
-<div class="panel" id="stats">سکه: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span><div id="stars"></div><div id="law"></div><div id="pound"></div><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div></div>
-<button id="pause">توقف</button><button id="car"></button><div id="msg"></div>
+<div class="panel" id="stats">سکه: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span><div id="stars"></div><div id="law"></div><div id="pound"></div><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div><div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div></div>
+<button id="pause">توقف</button><button id="car"></button><button id="job"></button><div id="msg"></div>
 <div id="stick"><div id="knob"></div></div>
 <div class="touch" id="act"><button data-k="Space">پرش</button><button data-k="ShiftLeft">دویدن</button></div>
 <div id="menu"><div id="intro" style="display:contents"><h1>شهر کویر</h1>
