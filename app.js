@@ -2174,7 +2174,7 @@
 
   // food.js
   var place = (kind, city, i, j) => ({ kind, city, i, j, x: (city === "new" ? 464 : 0) + (i + 0.5) * 96, z: j * 96 + 62 });
-  var FOOD_PLACES = [place("market", "old", -1, -2), place("market", "new", 5, 0), place("restaurant", "old", -3, 2), place("restaurant", "new", 1, -3)];
+  var FOOD_PLACES = [place("market", "old", -1, -2), place("market", "new", 5, 0), place("restaurant", "old", -3, 2), place("restaurant", "new", 1, -3), { kind: "market", city: "third", x: 704, z: -1858 }, { kind: "restaurant", city: "third", x: 800, z: -1858 }];
   var FOODS = [
     ["آدامس", 0.5, 5e3],
     ["آب", 1, 1e4],
@@ -2323,7 +2323,7 @@
     }
     const near = () => {
       const p = player();
-      return p.car || p.ride || p.dead > 0 ? null : FOOD_PLACES.find((f) => Math.hypot(p.x - f.x, p.z - f.z) < 3)?.kind || null;
+      return p.car || p.ride || p.dead > 0 ? null : [...FOOD_PLACES, ...openShops()].find((f) => Math.hypot(p.x - f.x, p.z - f.z) < 3)?.kind || null;
     };
     const show = (kind) => {
       open = kind;
@@ -3054,7 +3054,7 @@
   var rand2 = (n) => Math.floor(Math.random() * n);
   var mix = (a) => [...a].sort(() => Math.random() - 0.5);
   var fa3 = (n) => n.toLocaleString("fa");
-  function createJobs({ places, player, earn, fine, say: say2, save }) {
+  function createJobs({ places, player, earn, fine, say: say2, save, split }) {
     let id2 = null, left = PERIOD, count = 0, warn = 0, ban = 0, rest = 0, stay = 0, pot = 0, clock2 = 0, grow = 0, stage = 0, open = false;
     document.head.insertAdjacentHTML("beforeend", `<style>#workBtn{display:none;position:fixed;bottom:262px;right:12px;font-size:18px;padding:12px 22px;background:#1f5f8b}
 #work{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
@@ -3077,7 +3077,7 @@
       count++;
       rest = 8;
       if (pay) earn(pay * WAGE);
-      say2(pay ? `کار انجام شد! ${toman(pay * WAGE)}` : "مسافر رسید");
+      say2(pay ? `کار انجام شد! ${toman(pay * WAGE)}` : id2 === "mafia" ? "باج برای رئیس فرستاده شد" : "مسافر رسید");
       close();
       save();
     };
@@ -3197,7 +3197,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       nearest,
       near,
       tribute(n) {
-        pot = Math.min(3e6, pot + n);
+        pot = Math.min(5e7, pot + n);
       },
       // برمی‌گرداند true اگر گزارش پلیس رسیدگی شد
       tick(dt, marker2) {
@@ -3230,7 +3230,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         stay = Math.hypot(p.x - marker2.x, p.z - marker2.z) < 5 ? stay + dt : 0;
         if (stay < 4) return false;
         stay = 0;
-        done();
+        done(id2 === "mafia" && split() ? 0 : PAY[id2]);
         return true;
       },
       hud(paused2) {
@@ -3319,7 +3319,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       (lines.get(k) || lines.set(k, []).get(k)).push(d);
     }
     const usable = [...lines.values()].filter((l) => l.length >= 4), shops = [], men = [];
-    for (let n = 0; n < 6 && usable.length; n++) {
+    for (let n = 0; n < 12 && usable.length; n++) {
       const line = usable.splice(Math.floor(n * 7) % usable.length, 1)[0].sort((a, b) => a.x - b.x).slice(0, 4);
       line.forEach((d, k) => {
         const i = (n + k) % NAMES.length, face = Math.sign(d.sz - d.z) || 1;
@@ -3436,6 +3436,28 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const A = at2.get("0," + cities[0].i1 + ",0"), B2 = at2.get("1," + cities[1].i0 + ",0");
     A.next.push(B2);
     B2.next.push(A);
+    const link2 = (a, b) => {
+      a.next.push(b);
+      b.next.push(a);
+    };
+    const add2 = (x, z) => {
+      const p = { x, z, next: [] };
+      nodes.push(p);
+      return p;
+    };
+    const grid = /* @__PURE__ */ new Map(), C = CITY_C;
+    for (let i = C.i0; i <= C.i1; i++) for (let j = C.j0; j <= C.j1; j++) {
+      const p = add2(C.ox + i * BLOCK2, j * BLOCK2);
+      grid.set(i + "," + j, p);
+      for (const q2 of [grid.get(i - 1 + "," + j), grid.get(i + "," + (j - 1))]) if (q2) link2(p, q2);
+    }
+    let prev = at2.get("1,3,-3");
+    for (const q2 of HIGHWAY.slice(1, -1)) {
+      const p = add2(q2.x, q2.z);
+      link2(prev, p);
+      prev = p;
+    }
+    link2(prev, grid.get("0," + C.j1));
     const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), near = (p) => nodes.reduce((a, b) => dist(b, p) < dist(a, p) ? b : a);
     let goal = null, path2 = [], t = 0;
     function route3() {
@@ -3460,7 +3482,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
     document.body.insertAdjacentHTML("beforeend", '<div id="big" style="display:none;position:fixed;inset:0;z-index:13;background:#1b211f;text-align:center"><canvas id="bigC" style="max-width:100%;max-height:85%"></canvas><div>روی نقشه بزن تا مارک بگذاری <button id="bigClear">حذف مارک</button> <button id="bigClose">بستن</button></div></div>');
     const el = (i) => document.getElementById(i), cv2 = el("bigC"), g = cv2.getContext("2d");
-    const x0 = cities[0].x0 - 40, z0 = cities[0].z0 - 40, W = cities[1].x1 + 40 - x0, H3 = cities[0].z1 + 40 - z0, S = 1100 / W;
+    const x0 = cities[0].x0 - 40, z0 = CITY_C.z0 - 40, W = cities[1].x1 + 40 - x0, H3 = cities[0].z1 + 40 - z0, S = 1100 / W;
     cv2.width = 1100;
     cv2.height = H3 * S;
     const line = (pts, color, w) => {
@@ -3491,6 +3513,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       for (let z = z0; z <= z0 + H3; z += 20) river.push({ x: riverX2(z), z });
       line(river, "#3aa0d0", 68);
       for (const n of nodes) for (const m of n.next) line([n, m], "#888", 14);
+      for (const n of nodes) for (const m of n.next) if (n.z < -290) line([n, m], "#888", 14);
       overlay(g);
       g.textAlign = "center";
       g.font = "bold 26px Tahoma";
@@ -3552,7 +3575,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
 
   // bank.js
   var BANK = { i: 3, j: 1, x: 800, z: 158 };
+  var BANKS = [BANK, { x: -240, z: -34 }, { x: 704, z: -1954 }];
+  var nearestOf = (list, p) => list.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
   var ATMS = [
+    [724, -1908, -1],
     [30, 12, -1],
     [-60, -12, 1],
     [130, 84, 1],
@@ -3573,10 +3599,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var LOAN_MAX = 2e9;
   var fa4 = (n) => Math.floor(n).toLocaleString("fa");
   var digits = (t) => Number(t.replace(/[۰-۹٠-٩]/g, (d) => d.charCodeAt(0) & 15).replace(/[,٬\s]/g, ""));
-  function buildBank(api2, nameTag2, scene2) {
-    const dz = BANK.z + 130;
+  function buildBank(api2, nameTag2, scene2, at = BANK) {
+    const dz = at.z + 130;
     const box3 = (w, h, d, c, bx, y, z) => api2.box(w, h, d, c, bx, y, z), solid2 = (bx, z, w, d, h) => api2.solid(bx, z, w, d, h);
-    const x = BANK.x, WALL2 = 15127210, TRIM = 2059098;
+    const x = at.x, WALL2 = 15127210, TRIM = 2059098;
     const sign = (text, sx, y, z, k) => {
       const s = nameTag2(text);
       s.material.depthTest = true;
@@ -3599,7 +3625,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     box3(8.3, 0.1, 1.2, TRIM, x, 1.15, dz - 132);
     solid2(x, dz - 132, 8.3, 1.2, 1.2);
     sign("بانک کویر", x, 6.8, dz - 121, 5);
-    for (const [ax, az, f] of ATMS) {
+    for (const [ax, az, f] of at === BANK ? ATMS : []) {
       box3(1, 1.9, 0.6, TRIM, ax, 0.95, az);
       solid2(ax, az, 1, 0.6, 1.9);
       box3(0.7, 0.5, 0.05, 9430015, ax, 1.35, az + f * 0.31);
@@ -3727,7 +3753,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const near = () => {
       const p = player();
       if (p.car || p.ride || p.dead > 0) return null;
-      if (Math.hypot(p.x - BANK.x, p.z - BANK.z) < 3.5) return "bank";
+      if (bankSpots().some((b) => Math.hypot(p.x - b.x, p.z - b.z) < 3.5)) return "bank";
       return ATMS.some(([x, z, f]) => Math.hypot(p.x - x, p.z - z - f * 0.9) < 1.6) ? "atm" : null;
     };
     const show = (kind) => {
@@ -3861,17 +3887,24 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var CITY_B = { ox: 464, i0: 0, i1: 6, j0: -3, j1: 5, lights: true };
   var CITIES = [CITY_A, CITY_B];
   for (const c of CITIES) Object.assign(c, { x0: c.ox + c.i0 * BLOCK, x1: c.ox + c.i1 * BLOCK, z0: c.j0 * BLOCK, z1: c.j1 * BLOCK });
-  var FLAT = [...CITIES, { x0: -22, x1: 22, z0: -372, z1: -326 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
-  var outside = (x, z) => Math.min(...FLAT.map((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))));
+  var CITY_C = { ox: 752, i0: -3, i1: 3, j0: -23, j1: -19, x0: 464, x1: 1040, z0: -2208, z1: -1824 };
+  var hwX = (z) => {
+    const t = -288 - z;
+    return 752 + 220 * Math.sin(t * Math.PI / 300) * Math.max(0, Math.min(1, t / 150, (1536 - t) / 150));
+  };
+  var HIGHWAY = Array.from({ length: 257 }, (_, k) => ({ x: hwX(-288 - k * 6), z: -288 - k * 6 }));
+  var hwDist = (x, z) => z > -200 || z < -1920 || Math.abs(x - 752) > 360 ? 999 : Math.max(0, Math.min(...HIGHWAY.map((p) => Math.hypot(p.x - x, p.z - z))) - 18);
+  var FLAT = [CITY_C, { x0: 1040, x1: 1190, z0: 40, z1: 340 }, ...CITIES, { x0: -22, x1: 22, z0: -372, z1: -326 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
+  var outside = (x, z) => Math.min(hwDist(x, z), ...FLAT.map((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))));
   var RIVER_HALF = 34;
   var WATER_Y = -1.6;
   var BRIDGE = { x0: 324, x1: 428, half: 10, rise: 4.5 };
   var riverX = (z) => 376 + 70 * Math.sin((Math.abs(z) - 420) * 8e-3) * Math.max(0, Math.min(1, (Math.abs(z) - 420) / 200));
   var deckY = (x) => BRIDGE.rise * Math.sin(Math.PI * (x - BRIDGE.x0) / (BRIDGE.x1 - BRIDGE.x0));
   var onBridge = (x, z) => x > BRIDGE.x0 && x < BRIDGE.x1 && Math.abs(z) < BRIDGE.half;
-  var LIMIT = 1100;
-  var SIZE = 2400;
-  var SEG = 240;
+  var LIMIT = 2300;
+  var SIZE = 4800;
+  var SEG = 480;
   var CELL = SIZE / SEG;
   var H2 = new Float32Array((SEG + 1) ** 2);
   var smooth = (a, b, v) => {
@@ -4055,6 +4088,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
   var STATION = { i: -5, j: -2, x: -432, z: -181 };
   var IMPOUND = [[-440, -173], [-424, -173], [-432, -173]];
+  var HOSPITALS = [HOSPITAL, { x: 800, z: -179 }, { x: 608, z: -1879 }];
+  var STATIONS = [{ x: STATION.x, z: STATION.z, cell: { x: -413, z: -160 } }, { x: 608, z: 299, cell: { x: 627, z: 320 } }, { x: 896, z: -1887, cell: { x: 915, z: -1866 } }];
+  var jail = STATIONS[0];
   function station(cx, cz) {
     const jx = cx + 19, jz = cz + 6, BAR = 3817286;
     box2(7, 0.08, 7, 7171955, jx, 0.06, jz);
@@ -4167,7 +4203,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
     const eat = FOOD_PLACES.find((p) => p.city === "old" && p.i === i && p.j === j);
-    if (eat) {
+    if (i === -3 && j === -1) {
+      buildBank(api, nameTag, scene, BANKS[1]);
+      sideTrees(cx, cz);
+    } else if (eat) {
       buildFood(api, eat, nameTag, scene);
       sideTrees(cx, cz);
     } else if (i === POST.i && j === POST.j) {
@@ -4221,7 +4260,13 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   for (let i = B.i0; i < B.i1; i++) for (let j = B.j0; j < B.j1; j++) {
     const cx = B.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK;
     const eat = FOOD_PLACES.find((p) => p.city === "new" && p.i === i && p.j === j);
-    if (eat) {
+    if (i === 3 && j === -2) {
+      hospital(cx, cz - 28);
+      sideTrees(cx, cz);
+    } else if (i === 1 && j === 3) {
+      station(cx, j * BLOCK + 26);
+      sideTrees(cx, cz);
+    } else if (eat) {
       buildFood(api, eat, nameTag, scene);
       sideTrees(cx, cz);
     } else if (i === BANK.i && j === BANK.j) {
@@ -4311,6 +4356,69 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       const r = 0.6 + rnd() * 2.4, y = groundH(x, z);
       add(new THREE5.DodecahedronGeometry(r), 10124123, x, y + r * 0.3, z);
       solid(x, z, r * 1.5, r * 1.5, y + r);
+    }
+  }
+  // world3.js: اتوبان جنگلی، شهر سوم، انبار و کارخانه
+  {
+    for (let k = 1; k < HIGHWAY.length; k++) {
+      const a = HIGHWAY[k - 1], b = HIGHWAY[k], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      add(new THREE5.BoxGeometry(ROAD, 0.1, len + 5).rotateY(yaw), 4539981, x, k % 2 ? 0.01 : 0.016, z);
+      add(new THREE5.BoxGeometry(0.3, 0.02, len * 0.5).rotateY(yaw), 15918768, x, 0.08, z);
+    }
+    const spots = [];
+    for (let z = -310; z > -1780; z -= 7) for (let k = 0; k < 8; k++) {
+      const x = 752 + (rnd() - 0.5) * 700, tz = z + rnd() * 6;
+      if (hwDist(x, tz) > 0) spots.push([x, tz, 0.8 + rnd() * 0.7]);
+    }
+    const dummy = new THREE5.Object3D();
+    for (let n = 0; n < 8; n++) {
+      const part2 = spots.filter(([, z]) => Math.min(7, Math.floor((-310 - z + 6) / 190)) === n || n === 0 && z > -310);
+      for (const [geo, color, y] of [[new THREE5.CylinderGeometry(0.35, 0.45, 3, 5), 7031340, 1.5], [new THREE5.ConeGeometry(2.4, 6, 6), 3046706, 5.5]]) {
+        const m = new THREE5.InstancedMesh(geo, new THREE5.MeshLambertMaterial({ color, flatShading: true }), part2.length);
+        part2.forEach(([x, z, k], i) => {
+          dummy.position.set(x, groundH(x, z) + y * k, z);
+          dummy.scale.setScalar(k);
+          dummy.updateMatrix();
+          m.setMatrixAt(i, dummy.matrix);
+        });
+        m.computeBoundingSphere?.();
+        scene.add(m);
+      }
+    }
+    const label = (text, x, y, z) => {
+      const sign = nameTag(text);
+      sign.material.depthTest = true;
+      sign.scale.multiplyScalar(5);
+      sign.position.set(x, y, z);
+      scene.add(sign);
+    };
+    const C = CITY_C;
+    for (let i = C.i0; i <= C.i1; i++) road(C.ox + i * BLOCK, C.z0 - ROAD / 2, C.ox + i * BLOCK, C.z1 + ROAD / 2);
+    for (let j = C.j0; j <= C.j1; j++) road(C.x0 - ROAD / 2, j * BLOCK, C.x1 + ROAD / 2, j * BLOCK);
+    for (let i = C.i0; i < C.i1; i++) for (let j = C.j0; j < C.j1; j++) {
+      const cx = C.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, key = i + "," + j;
+      box2(BLOCK - ROAD, 0.04, BLOCK - ROAD, 12172480, cx, 0.02, cz);
+      if (key === "-1,-20" || key === "0,-20") buildFood(api, FOOD_PLACES.find((p) => p.city === "third" && Math.abs(p.x - cx) < 1), nameTag, scene);
+      else if (key === "-2,-20") hospital(cx, cz);
+      else if (key === "1,-20") station(cx, cz);
+      else if (key === "-1,-21") buildBank(api, nameTag, scene, BANKS[2]);
+      else if (key === "-3,-20") petrolStation(cx, j * BLOCK + 13, 15328474, 13912123);
+      else for (const u of [-16, 16]) for (const b of [-1, 1]) {
+        if (window.HOUSES) HOUSES.house(api, cx + u, cz + b * 24, 12, 12, b);
+        else house(cx + u, cz + b * 24, 12, 12);
+      }
+    }
+    road(CITY_B.x1, 192, 1120, 192);
+    for (const [k, z] of [80, 130].entries()) {
+      box2(40, 8, 30, k ? 9082011 : 10252624, 1140, 4, z);
+      solid(1140, z, 40, 30, 8);
+      label("انبار", 1140, 11, z);
+    }
+    for (const z of [250, 305]) {
+      box2(44, 11, 34, 12157018, 1140, 5.5, z);
+      solid(1140, z, 44, 34, 11);
+      for (const u of [-12, 0, 12]) add(new THREE5.CylinderGeometry(2, 2.6, 16, 8), 5990256, 1140 + u, 19, z);
+      label("کارخانه", 1140, 30, z);
     }
   }
   var mats = /* @__PURE__ */ new Map();
@@ -4572,6 +4680,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     return list;
   }
   var dealerBank = teller;
+  BANKS.slice(1).forEach((b, n) => {
+    const g = spawnNPC(4 + n), t = nameTag("کارمند بانک");
+    g.position.set(b.x, 0, b.z - 3.2);
+    t.position.set(b.x, 2.15, b.z - 3.2);
+    scene.add(g, t);
+  });
   var bank = createBank({
     scene,
     teller,
@@ -4722,6 +4836,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var service;
   var atCounter = () => jobs.id === "police" || ["banker", "market", "chef"].includes(jobs.id) && jobs.near();
   var jobs = createJobs({
+    split: () => gang.split(),
     player: () => P,
     say: (t) => say(t),
     save: () => keepProgress(),
@@ -4732,18 +4847,30 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     },
     places: {
       godfather: [HIDEOUT],
-      post: [POST],
-      banker: [{ x: BANK.x, z: BANK.z - 3.2 }],
-      fruit: [{ x: 83.5, z: 52 }, { x: 472.7, z: 52 }],
-      farmer: [FARM],
-      taxi: [TAXI],
-      chef: FOOD_PLACES.filter((f) => f.kind === "restaurant").map((f) => ({ x: f.x, z: f.z - 3.4 })),
-      market: FOOD_PLACES.filter((f) => f.kind === "market").map((f) => ({ x: f.x, z: f.z - 3.4 }))
+      get post() {
+        return jobSpots("post");
+      },
+      get banker() {
+        return jobSpots("banker");
+      },
+      get fruit() {
+        return jobSpots("fruit");
+      },
+      get farmer() {
+        return jobSpots("farmer");
+      },
+      get chef() {
+        return jobSpots("chef");
+      },
+      get market() {
+        return jobSpots("market");
+      },
+      taxi: [TAXI]
     }
   });
   service = createService({
     extra: (m) => {
-      if (m.k !== "tribute") return manhunt.receive(m);
+      if (m.k !== "tribute") return gang.receive(m) || manhunt.receive(m);
       if (jobs.id === "godfather") {
         jobs.tribute(135e3);
         say(`${m.from} سهمت را آورد`);
@@ -4778,6 +4905,192 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       jobs.done();
     }
   });
+  // gang.js
+  var HOODS = ["باغ فردوس", "بازارچه", "سرچشمه", "نخلستان", "آب‌انبار", "دروازه‌کهنه", "گلشن", "بادگیر", "کاروانسرا"];
+  var STREETS_V = ["حافظ", "سعدی", "فردوسی", "خیام", "نظامی", "مولوی", "عطار", "رودکی", "سنایی", "پروین", "بهار", "نیما", "سهراب", "دهخدا", "صائب", "وحشی"];
+  var STREETS_H = ["کویر", "زاینده", "انقلاب", "آزادی", "بازار", "گلستان", "بوستان", "نارنج", "انار"];
+  function placeName(x, z) {
+    const n = CITIES.findIndex((c) => x > c.x0 - 20 && x < c.x1 + 20 && z > c.z0 - 20 && z < c.z1 + 20);
+    if (n < 0) return z < -1815 && x > 440 && x < 1070 ? `شهر سوم، محله‌ی ${z < -2016 ? "جنگل‌بان" : "مه‌آلود"}` : hwDist(x, z) < 30 ? "اتوبان جنگل" : "بیرون شهر";
+    const c = CITIES[n], lx = x - c.ox, i = Math.round(lx / BLOCK), j = Math.round(z / BLOCK);
+    const hood = HOODS[(Math.floor((lx / BLOCK - c.i0) / 3) + Math.floor((z / BLOCK - c.j0) / 3) * 3 + n * 4 + 9) % 9];
+    const street = Math.abs(lx - i * BLOCK) < Math.abs(z - j * BLOCK) ? STREETS_V[(i - c.i0 + n * 9) % STREETS_V.length] : STREETS_H[(j - c.j0) % STREETS_H.length];
+    return `محله‌ی ${hood}، خیابان ${street}`;
+  }
+  function createGang() {
+    const seen = /* @__PURE__ */ new Map();
+    let order = null, shown = "", beat = 0;
+    document.body.insertAdjacentHTML("beforeend", '<div id="place" style="position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:9;background:#0008;padding:2px 10px;border-radius:8px;font-size:13px;pointer-events:none"></div><button id="gangBtn" style="display:none;position:fixed;top:130px;right:8px;z-index:11"></button><div id="gang" style="display:none;position:fixed;inset:0;z-index:14;background:#000c;align-items:center;justify-content:center"><div id="gangBox" style="width:min(400px,92vw);max-height:90%;overflow:auto;background:#1f2a26;border-radius:14px;padding:12px;text-align:center"></div></div>');
+    const el = (i) => document.getElementById(i);
+    const send = (m) => user && service.send(m);
+    const online2 = (job) => [...seen].filter(([, v]) => v.job === job && Date.now() - v.at < 8e3).map(([name]) => name);
+    const close = () => el("gang").style.display = "none";
+    const menu = (title, list, canClose = true) => {
+      const all = canClose ? [...list, ["بستن", close]] : list;
+      el("gangBox").replaceChildren(Object.assign(document.createElement("p"), { textContent: title }), ...all.map(([t, f]) => Object.assign(document.createElement("button"), { textContent: t, onclick: f, style: "margin:4px" })));
+      el("gang").style.display = "flex";
+    };
+    const pickJob = (forced) => menu(forced ? "سابقه‌دار شدی؛ دیگر نمی‌توانی مافیا یا گادفادر باشی. شغل تازه انتخاب کن:" : "شغل تازه را انتخاب کن:", Object.entries(JOBS).filter(([k]) => !(record && ["mafia", "godfather"].includes(k)) && k !== jobs.id).map(([k, [name]]) => [name, () => {
+      jobs.load({ left: 300 });
+      jobs.id = k;
+      order = null;
+      M2.carrying = false;
+      if (k === "police") policeCar(POLICE_ID + (user.house || 0));
+      if (k === "mafia") nextTarget();
+      close();
+      say(`شغل تو: ${name}. ${JOBS[k][1]}`);
+      keepProgress();
+    }]), !forced);
+    const paySalaries = (bossPart) => {
+      const pot = jobs.save().pot, crew = online2("mafia");
+      if (pot <= 0) return say("خزانه خالی است");
+      const each = crew.length ? Math.floor(pot * (1 - bossPart) / crew.length) : 0;
+      for (const to of crew) send({ k: "salary", to, n: each });
+      const mine = pot - each * crew.length;
+      jobs.load({ ...jobs.save(), pot: 0 });
+      M2.money += mine;
+      say(`سهم تو ${toman(mine)}، حقوق هر نفر ${toman(each)} (${crew.length.toLocaleString("fa")} نفر)`);
+      close();
+      keepProgress();
+    };
+    const give = (type, x, z, text) => {
+      send({ k: "order", type, x, z, text });
+      say(`دستور دادی: ${text}`);
+      close();
+    };
+    const office = () => menu(`خزانه: ${toman(jobs.save().pot)} — مافیای آنلاین: ${online2("mafia").join("، ") || "هیچ‌کس"}`, [
+      ["حقوق بده (۳۰٪ خودم)", () => paySalaries(0.3)],
+      ["حقوق بده (۵۰٪ خودم)", () => paySalaries(0.5)],
+      ["حمله به کلانتری", () => give("station", nearestOf(STATIONS, P).x, nearestOf(STATIONS, P).z, "حمله به کلانتری")],
+      ["گرفتن یک محله", () => menu("کدام محله؟", mob.shops.filter((_, i) => i % 4 === 0).map((q2) => [placeName(q2.x, q2.z), () => give("hood", q2.x, q2.z, `گرفتن ${placeName(q2.x, q2.z)}`)]))]
+    ]);
+    setInterval(() => {
+      if (!user || !progress.ready) return;
+      if (beat++ % 5 === 0) send({ k: "gang", job: jobs.id });
+      const inside = P.y > 200;
+      el("place").textContent = inside ? "" : placeName(P.x, P.z);
+      const forced = record && ["mafia", "godfather"].includes(jobs.id) && !(P.cell > 0) && !(P.dead > 0);
+      const open = el("gang").style.display !== "none";
+      if (forced && !open) return pickJob(true);
+      shown = jobs.banned && !(P.cell > 0) ? "job" : jobs.id === "godfather" && !record ? "office" : "";
+      el("gangBtn").style.display = shown && !open ? "block" : "none";
+      el("gangBtn").textContent = shown === "job" ? "انتخاب شغل دوباره" : "دفتر گادفادر";
+    }, 1e3);
+    el("gangBtn").onclick = () => shown === "job" ? pickJob(false) : office();
+    return {
+      count: (job) => online2(job).length + (jobs.id === job ? 1 : 0),
+      // گادفادرها روی نقشه‌ی پلیس دیده نمی‌شوند
+      visible: (name) => !(jobs.id === "police" && seen.get(name)?.job === "godfather"),
+      // پول باج: اگر گادفادر آنلاین باشد به خزانه‌ی یکی از آنها می‌رود
+      split() {
+        const bosses = online2("godfather");
+        if (!bosses.length) return false;
+        send({ k: "loot", to: bosses[Math.floor(Math.random() * bosses.length)], n: 45e4 });
+        return true;
+      },
+      crime(kind) {
+        const hit = order && Math.hypot(P.x - order.x, P.z - order.z) < 8;
+        if (!hit) return kind;
+        const o = order;
+        order = null;
+        say(`دستور انجام شد: ${o.text}`);
+        return o.type === "station" ? "murder" : kind;
+      },
+      receive(m) {
+        if (m.k === "gang") {
+          seen.set(m.from, { job: m.job, at: Date.now() });
+          return true;
+        }
+        if (!["loot", "salary", "order"].includes(m.k)) return false;
+        if (m.k === "order") {
+          if (jobs.id === "mafia" && !record && seen.get(m.from)?.job === "godfather") {
+            order = m;
+            marker.position.set(m.x, groundH(m.x, m.z), m.z);
+            say(`دستور رئیس (${m.from}): ${m.text}`);
+          }
+        } else if (m.to === user?.name) {
+          const n = Math.max(0, Number(m.n) || 0);
+          if (m.k === "loot" && jobs.id === "godfather") {
+            jobs.tribute(n);
+            say(`${m.from} ${toman(n)} باج آورد`);
+          }
+          if (m.k === "salary" && jobs.id === "mafia") {
+            M2.money += n;
+            say(`حقوق از رئیس: ${toman(n)}`);
+          }
+          keepProgress();
+        }
+        return true;
+      }
+    };
+  }
+  var gang = createGang();
+  // branches.js: میز اصلی + میز دوم، و دو شعبه‌ی دو نفره در هر شهر (۶ جا برای هر شغل)
+  var openSpots = {};
+  var shopsOf = (kind) => FOOD_PLACES.filter((f) => f.kind === kind).map((f) => ({ x: f.x, z: f.z - 3.4 }));
+  var mainSpots = (job) => job === "banker" ? BANKS.map((b) => ({ x: b.x, z: b.z - 3.2 })) : job === "market" ? shopsOf("market") : job === "chef" ? shopsOf("restaurant") : job === "fruit" ? [{ x: 83.5, z: 52 }, { x: 472.7, z: 52 }] : job === "post" ? [POST] : [FARM];
+  var jobSpots = (job) => [...mainSpots(job), ...openSpots[job] || []];
+  var bankSpots = () => [...BANKS, ...(openSpots.banker || []).map((q2) => ({ x: q2.x, z: q2.z + 3.2 }))];
+  var openShops = () => [["market", "market"], ["chef", "restaurant"]].flatMap(([job, kind]) => (openSpots[job] || []).map((q2) => ({ kind, x: q2.x, z: q2.z + 3.4 })));
+  {
+    const make = (job, level, x, z, build) => {
+      const g = new THREE5.Group(), boxes = [];
+      build((w, h, d, c, px, y, pz, hard) => {
+        const m = new THREE5.Mesh(new THREE5.BoxGeometry(w, h, d), mat(c));
+        m.position.set(px, y, pz);
+        g.add(m);
+        if (hard) boxes.push({ x0: px - w / 2, x1: px + w / 2, z0: pz - d / 2, z1: pz + d / 2, h });
+      }, g);
+      return { job, level, g, boxes, spot: x === null ? null : { x, z }, on: false };
+    };
+    const sign = (g, text, x, y, z, k) => {
+      const t = nameTag(text);
+      t.material.depthTest = true;
+      t.scale.multiplyScalar(k);
+      t.position.set(x, y, z);
+      g.add(t);
+    };
+    const desk = (job, level, x, w) => make(job, level, x, w, (part2, g) => {
+      part2(3, 1.1, 0.9, 8014376, x, 0.55, w + 1.2, true);
+      part2(0.9, 0.55, 0.08, 1842980, x + 0.6, 1.45, w + 1.2);
+      part2(0.9, 0.12, 0.9, 2059098, x, 0.55, w - 1.1);
+      part2(0.9, 1, 0.12, 2059098, x, 1.05, w - 1.5);
+    });
+    const SLOTS = { banker: [0, 0, "بانک"], market: [-16, 0, "سوپرمارکت"], chef: [16, 0, "رستوران"], fruit: [-16, 1, "میوه‌فروشی"], post: [0, 1, "پست"], farmer: [16, 1, "کشاورزی"] };
+    const all = [];
+    for (const [job, [dx, row, title]] of Object.entries(SLOTS)) {
+      for (const q2 of mainSpots(job)) all.push(desk(job, 2, job === "banker" ? q2.x + 9 : job === "farmer" ? q2.x + 8 : job === "post" ? q2.x + 6 : job === "fruit" ? q2.x + 1.5 : q2.x + 4, job === "fruit" ? q2.z + 5 : q2.z));
+      for (const f of FOOD_PLACES) {
+        const level = f.kind === "market" ? 3 : 5, x = f.x + dx, w = f.z - 37 - row * 12;
+        all.push(make(job, level, null, 0, (part2, g) => {
+          part2(10, 3.4, 0.4, 15127210, x, 1.7, w - 2.2, true);
+          for (const u of [-5, 5]) part2(0.4, 3.4, 4, 15127210, x + u, 1.7, w - 0.2, true);
+          part2(10.6, 0.3, 4.6, 2059098, x, 3.55, w - 0.2);
+          sign(g, `شعبه‌ی ${title}`, x, 4.8, w + 2, 3);
+        }));
+        all.push(desk(job, level, x - 2.3, w), desk(job, level + 1, x + 2.3, w));
+      }
+    }
+    setInterval(() => {
+      if (!user || !progress.ready) return;
+      let changed = false;
+      for (const d of all) {
+        if (gang.count(d.job) >= d.level === d.on) continue;
+        d.on = !d.on;
+        changed = true;
+        if (d.on) {
+          scene.add(d.g);
+          colliders.push(...d.boxes);
+        } else {
+          scene.remove(d.g);
+          for (const b of d.boxes) colliders.splice(colliders.indexOf(b), 1);
+        }
+      }
+      if (!changed) return;
+      openSpots = {};
+      for (const d of all) if (d.on && d.spot) (openSpots[d.job] ||= []).push(d.spot);
+    }, 1e3);
+  }
   var HIDEOUT = { x: -496, z: -80 };
   box2(8, 3.5, 6, 2829619, HIDEOUT.x, 1.75, HIDEOUT.z - 6);
   solid(HIDEOUT.x, HIDEOUT.z - 6, 8, 6, 3.5);
@@ -5111,18 +5424,18 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     P.car = null;
     P.ride = 0;
     hero.visible = true;
-    P.x = CELL_AT.x;
-    P.z = CELL_AT.z;
+    P.x = jail.cell.x;
+    P.z = jail.cell.z;
     P.y = groundH(P.x, P.z);
     P.vy = 0;
   }
   function updateCell(dt) {
     if (!(P.cell > 0) || P.dead > 0) return;
-    if (Math.hypot(P.x - CELL_AT.x, P.z - CELL_AT.z) > 4.5) toCell();
+    if (Math.hypot(P.x - jail.cell.x, P.z - jail.cell.z) > 4.5) toCell();
     if ((P.cell -= dt) > 0) return;
     P.cell = 0;
-    P.x = STATION.x;
-    P.z = STATION.z;
+    P.x = jail.x;
+    P.z = jail.z;
     P.y = groundH(P.x, P.z);
     say("آزاد شدی");
   }
@@ -5133,6 +5446,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     v: 2,
     record,
     jail: Math.ceil(P.cell || 0),
+    jailAt: STATIONS.indexOf(jail),
     job: barred() ? null : jobs.id,
     work: jobs.save(),
     money: M2.money,
@@ -5180,6 +5494,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     jobs.load(s.work);
     record = !!s.record;
     P.cell = num(s.jail, 0, 600, 0);
+    jail = STATIONS[s.jailAt] || STATIONS[0];
     if (jobs.id === "mafia") nextTarget();
     food.load(s);
     bank.load(s.bank);
@@ -5380,8 +5695,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     P.safe = 3;
     saveHp();
     food.feed(30);
-    P.x = HOSPITAL.x;
-    P.z = HOSPITAL.z;
+    const h = nearestOf(HOSPITALS, P);
+    P.x = h.x;
+    P.z = h.z;
     P.y = groundH(P.x, P.z);
     P.vy = 0;
     P.yaw = Math.PI;
@@ -5393,7 +5709,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   function updateHealth(dt) {
     P.safe -= dt;
     if (P.dead > 0) return;
-    if (!P.car && P.hp < 100 && Math.hypot(P.x - HOSPITAL.x, P.z - HOSPITAL.z) < 6) {
+    if (!P.car && P.hp < 100 && HOSPITALS.some((h) => Math.hypot(P.x - h.x, P.z - h.z) < 6)) {
       P.hp = Math.min(100, P.hp + 25 * dt);
       saveHp();
     }
@@ -5488,6 +5804,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       M2.carrying = false;
       nextTarget();
     }
+    jail = nearestOf(STATIONS, P);
     P.cell = stars * PER_STAR;
     record = true;
     P.dead = 4;
@@ -5850,9 +6167,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const chase = manhunt.near();
     if (progress.ready && !(P.cell > 0) && jobs.tick(dt, chase ? { x: 1e9, z: 1e9 } : marker.position)) {
       const crime = { thief: "rob", killer: "murder", mafia: "extort" }[jobs.id];
-      if (crime) police.crime(crime, P);
-      if (jobs.id === "mafia") service.send({ k: "tribute" });
-      nextTarget();
+      if (crime) police.crime(gang.crime(crime), P);
+            nextTarget();
     }
     if (chase) marker.position.set(chase.x, groundH(chase.x, chase.z), chase.z);
     if (M2.carrying) {
@@ -5924,7 +6240,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   wayPin.visible = false;
   scene.add(wayPin);
   var bigMap = createBigMap({
-    others: () => players().map((o) => ({ name: o.name, x: o.target[0], z: o.target[2] })),
+    others: () => players().filter((o) => gang.visible(o.name)).map((o) => ({ name: o.name, x: o.target[0], z: o.target[2] })),
     cities: CITIES,
     BLOCK,
     riverX,
@@ -5940,6 +6256,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       ["تاکسیرانی", TAXI],
       ["پست", POST],
       ["بنگاه", SHOP],
+      ["شهر سوم", { x: 752, z: -2016 }],
+      ...[["بانک", BANKS], ["بیمارستان", HOSPITALS], ["کلانتری", STATIONS]].flatMap(([t, l]) => l.slice(1).map((q2) => [t, q2])),
+      ["انبار", { x: 1140, z: 105 }],
+      ["کارخانه", { x: 1140, z: 280 }],
       ...myHome ? [["خانه‌ی تو", myHome]] : [],
       ...FOOD_PLACES.map((f) => [f.kind === "market" ? "سوپرمارکت" : "رستوران", f])
     ]
@@ -5952,7 +6272,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     jobs.hud(paused);
     manhunt.hud(paused);
     bigMap.tick((performance.now() - mapT) / 1e3 > 0.5 ? (mapT = performance.now(), 0.5) : 0);
-    if (dealerBank) dealerBank.visible = dealerBank.userData.tag.visible = !(jobs.id === "banker" && jobs.near()) && !service.who("banker");
+    if (dealerBank) dealerBank.visible = dealerBank.userData.tag.visible = !(jobs.id === "banker" && Math.hypot(P.x - BANK.x, P.z - BANK.z + 3.2) < 2) && !service.who("banker");
     shop.hud(paused);
     bank.hud(paused);
     home.hud(paused);
@@ -6026,6 +6346,15 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     map.beginPath();
     map.moveTo(CITY_A.x1, 0);
     map.lineTo(CITY_B.x0, 0);
+    HIGHWAY.forEach((p, i) => i ? map.lineTo(p.x, p.z) : map.moveTo(p.x, p.z));
+    for (let i = CITY_C.i0; i <= CITY_C.i1; i++) {
+      map.moveTo(CITY_C.ox + i * BLOCK, CITY_C.z0);
+      map.lineTo(CITY_C.ox + i * BLOCK, CITY_C.z1);
+    }
+    for (let j = CITY_C.j0; j <= CITY_C.j1; j++) {
+      map.moveTo(CITY_C.x0, j * BLOCK);
+      map.lineTo(CITY_C.x1, j * BLOCK);
+    }
     map.stroke();
     bigMap.overlay(map);
     for (const o of players()) {
