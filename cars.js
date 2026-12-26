@@ -2293,6 +2293,7 @@ window.CARS = (() => {
     suv: { len: 4.4, h: 0.72, cab: [1.78, 0.68, 2.7, -0.5], axle: 1.45 },
     sport: { len: 4.4, h: 0.42, cab: [1.6, 0.42, 1.7, -0.35], axle: 1.45 },
     police: { len: 4.5, h: 0.55, cab: [1.68, 0.55, 2.2, -0.25], axle: 1.45 },
+    taxi: { len: 4.5, h: 0.55, cab: [1.68, 0.55, 2.2, -0.25], axle: 1.45 },
   };
   function town({ THREE, part, mat }, color, kind = 'samand') {
     tyre ??= new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18).rotateZ(Math.PI / 2);
@@ -2308,6 +2309,11 @@ window.CARS = (() => {
     }
     if (kind === 'sport') part(1.7, 0.07, 0.35, 0x17171c, 0, top + 0.22, -front + 0.25, g);
     if (kind === 'suv') for (const a of [-0.65, 0.65]) part(0.08, 0.08, cl - 0.3, 0x33383f, a, top + ch + 0.05, cz, g);
+    if (kind === 'taxi') {                                                  // تابلوی روی سقف و نوار شطرنجی
+      part(0.72, 0.22, 0.3, 0x17171c, 0, top + ch + 0.11, cz, g);
+      part(0.6, 0.14, 0.32, 0xfff3b0, 0, top + ch + 0.11, cz, g);
+      for (const a of [-0.93, 0.93]) for (let i = 0; i < 12; i++) part(0.03, 0.12, 0.18, i % 2 ? 0x17171c : 0xffffff, a, 0.74, -1.1 + i * 0.2, g);
+    }
     let bar;
     if (kind === 'police') {
       for (const a of [-0.93, 0.93]) part(0.03, 0.2, k.len - 0.2, 0x17643a, a, 0.72, 0, g);   // نوار سبز
