@@ -554,7 +554,7 @@
       }
       o.target = p.s;
       o.seen = Date.now();
-    }).on("broadcast", { event: "world" }, ({ payload }) => world2.world(payload?.w)).on("broadcast", { event: "bye" }, ({ payload }) => {
+    }).on("broadcast", { event: "door" }, ({ payload }) => world2.door(payload)).on("broadcast", { event: "world" }, ({ payload }) => world2.world(payload?.w)).on("broadcast", { event: "bye" }, ({ payload }) => {
       if (others.has(payload?.id)) drop(payload.id);
     }).subscribe(async (status) => {
       ready = status === "SUBSCRIBED";
@@ -577,12 +577,20 @@
       const w = ready && world2.snapshot();
       if (w) channel.send({ type: "broadcast", event: "world", payload: { w } });
     }, 250);
-    return { others, close: () => {
+    return { others, door: (m) => channel.send({ type: "broadcast", event: "door", payload: m }), close: () => {
       clearInterval(worldTimer);
       clearInterval(timer);
       channel.send({ type: "broadcast", event: "bye", payload: { id: id2 } });
       db.removeChannel(channel);
     } };
+  }
+  async function sendMoney(to, amount) {
+    const { data, error } = await db.rpc("send_money", { to_name: to, amount });
+    if (error) return "انتقال انجام نشد (bank.sql را اجرا کرده‌ای؟)";
+    return data === "ok" ? null : data === "self" ? "به خودت نمی‌توانی انتقال بدهی" : "بازیکنی با این اسم نیست";
+  }
+  async function claimMoney() {
+    return (await db.rpc("claim_money")).data || [];
   }
 
   // auth.js
@@ -1078,7 +1086,7 @@
     };
     const PAINT = [2976991, 15921906, 2238513, 11680328, 4165471, 14719789, 8085159, 9214629];
     for (let k = 0; k < 14; k++) {
-      const home = cities[k < 9 ? 0 : 1], s = freeSpot(home);
+      const home2 = cities[k < 9 ? 0 : 1], s = freeSpot(home2);
       if (!s) continue;
       const car = cars.make(PAINT[k % PAINT.length], s.x, s.z, s.yaw);
       car.spot = s;
@@ -1977,7 +1985,7 @@
   }
 
   // shop.js
-  var SHOP = { i: 0, j: -1, x: 512, z: -34 };
+  var SHOP = { i: 2, j: 3, x: 704, z: 350 };
   var FOR_SALE = [
     ["peykan", 5e5, 15788758],
     ["p206", 12e5, 12597547],
@@ -1988,12 +1996,14 @@
   ];
   var FIRST_ID = 1e5;
   var fa = (n) => n.toLocaleString("fa");
-  function building({ box: box3, solid: solid2 }, nameTag2, scene2) {
-    const x = SHOP.x, WALL = 15328474, TRIM = 7158670;
+  function building(api2, nameTag2, scene2) {
+    const dz = SHOP.z + 34;
+    const box3 = (w, h, d, c, bx, y, z) => api2.box(w, h, d, c, bx, y, z + dz), solid2 = (bx, z, w, d, h) => api2.solid(bx, z + dz, w, d, h);
+    const x = SHOP.x, WALL2 = 15328474, TRIM = 7158670;
     box3(32, 0.05, 30, 5593183, x, 0.04, -27);
     box3(28, 0.06, 16, 14209216, x, 0.06, -33);
     for (const [u, z, w, d] of [[0, -41, 28, 0.5], [-14, -33, 0.5, 16], [14, -33, 0.5, 16]]) {
-      box3(w, 3.6, d, WALL, x + u, 1.8, z);
+      box3(w, 3.6, d, WALL2, x + u, 1.8, z);
       solid2(x + u, z, w, d, 3.6);
       box3(w + 0.1, 0.4, d + 0.1, TRIM, x + u, 3.8, z);
     }
@@ -2005,20 +2015,20 @@
     const sign = nameTag2("بنگاه ماشین");
     sign.material.depthTest = true;
     sign.scale.multiplyScalar(5);
-    sign.position.set(x, 6.6, -25);
+    sign.position.set(x, 6.6, -25 + dz);
     scene2.add(sign);
   }
-  function createShop({ specs, scene: scene2, parked: parked2, sync: sync2, makeCar: makeCar2, settle: settle2, solid: solid2, dealer: dealer2, nameTag: nameTag2, player, money, house: house2, ready, pay, say: say2, save }) {
+  function createShop({ specs, scene: scene2, parked: parked2, sync: sync2, makeCar: makeCar2, settle: settle2, solid: solid2, dealer: dealer2, nameTag: nameTag2, player, money, house: house2, ready, pay, say: say2, save, blocked }) {
     const owned = /* @__PURE__ */ new Map();
     const idOf = (i) => FIRST_ID + house2() * 10 + i;
-    [[5, -9, -37], [4, 9, -37], [3, -9, -29], [1, 9, -29]].forEach(([i, u, z]) => {
-      const [kind, , color] = FOR_SALE[i], c = makeCar2(color, SHOP.x + u, z, u < 0 ? 1.2 : -1.2, kind);
-      solid2(c.g.position.x, z, 4.2, 2.8, 1.6);
+    [[5, -9, -3], [4, 9, -3], [3, -9, 5], [1, 9, 5]].forEach(([i, u, z]) => {
+      const [kind, , color] = FOR_SALE[i], c = makeCar2(color, SHOP.x + u, SHOP.z + z, u < 0 ? 1.2 : -1.2, kind);
+      solid2(c.g.position.x, c.g.position.z, 4.2, 2.8, 1.6);
     });
-    dealer2.position.set(SHOP.x, 0, -37.3);
+    dealer2.position.set(SHOP.x, 0, SHOP.z - 3.3);
     dealer2.rotation.y = 0;
     const tag2 = nameTag2("صاحب بنگاه");
-    tag2.position.set(SHOP.x, 2.15, -37.3);
+    tag2.position.set(SHOP.x, 2.15, SHOP.z - 3.3);
     scene2.add(tag2);
     function spawn(i, x, z, yaw, fuel = 100) {
       const [kind, , color] = FOR_SALE[i];
@@ -2047,7 +2057,7 @@
     const el = (id2) => document.getElementById(id2);
     let open = false;
     function draw(note = "") {
-      el("shopMoney").textContent = `سکه‌ی تو: ${fa(money())}`;
+      el("shopMoney").textContent = `نقد + کارت: ${fa(money())}`;
       el("shopNote").textContent = note;
       el("shopList").replaceChildren(...[...FOR_SALE.keys()].sort((a, b) => FOR_SALE[a][1] - FOR_SALE[b][1]).map((i) => {
         const [kind, price] = FOR_SALE[i];
@@ -2067,7 +2077,7 @@
       if (!ready()) return draw("پیشرفتت هنوز خوانده نشده؛ کمی صبر کن");
       if (owned.has(kind) || money() < price) return;
       pay(price);
-      spawn(i, SHOP.x - 12.5 + i * 5, -18, 0);
+      spawn(i, SHOP.x - 12.5 + i * 5, SHOP.z + 16, 0);
       save();
       draw(`مبارک است! ${specs[kind].name} جلوی بنگاه منتظر توست`);
     }
@@ -2120,7 +2130,682 @@
       }),
       load(list) {
         if (!Array.isArray(list)) return;
-        for (const e of list) if (Array.isArray(e) && FOR_SALE[e[0]] && e.every(Number.isFinite)) spawn(...e);
+        for (const e of list) if (Array.isArray(e) && FOR_SALE[e[0]] && e.every(Number.isFinite)) {
+          if (blocked(e[1], e[2])) spawn(e[0], SHOP.x - 12.5 + e[0] * 5, SHOP.z + 16, 0, e[4]);
+          else spawn(...e);
+        }
+      }
+    };
+  }
+
+  // food.js
+  var place = (kind, city, i, j) => ({ kind, city, i, j, x: (city === "new" ? 464 : 0) + (i + 0.5) * 96, z: j * 96 + 62 });
+  var FOOD_PLACES = [place("market", "old", -1, -2), place("market", "new", 5, 0), place("restaurant", "old", -3, 2), place("restaurant", "new", 1, -3)];
+  var FOODS = [
+    ["آدامس", 0.1, 100],
+    ["آب", 0.5, 150],
+    ["چای", 1, 200],
+    ["سیب", 2, 300],
+    ["موز", 3, 400],
+    ["نان", 4, 500],
+    ["شیر", 5, 600],
+    ["تخم‌مرغ", 6, 750],
+    ["پنیر", 7, 850],
+    ["خرما", 10, 1e3]
+  ];
+  var MEALS = [
+    ["ساندویچ", 10, 3e3],
+    ["همبرگر", 15, 6e3],
+    ["پیتزا", 20, 1e4],
+    ["قورمه‌سبزی", 25, 15e3],
+    ["زرشک‌پلو با مرغ", 30, 2e4],
+    ["چلوکباب کوبیده", 35, 27e3],
+    ["دیزی", 40, 34e3],
+    ["چلوکباب برگ", 45, 42e3],
+    ["چلوکباب سلطانی", 50, 5e4]
+  ];
+  var OLD = [["مرغ و برنج", 9], ["چلوکباب", 10], ["ساندویچ", 7.5]];
+  var EVERY = 20;
+  var LOSS = 4;
+  var fa2 = (n) => n.toLocaleString("fa", { maximumFractionDigits: 1 });
+  function buildFood(api2, p, nameTag2, scene2) {
+    const x = p.x, z = p.z, market = p.kind === "market", WALL2 = market ? 16053486 : 15785912, TRIM = market ? 3050327 : 11879215;
+    const box3 = (w, h, d, c, bx, y, dz) => api2.box(w, h, d, c, bx, y, z + dz), solid2 = (bx, dz, w, d, h) => api2.solid(bx, z + dz, w, d, h);
+    box3(28, 0.06, 18, 14278112, x, 0.06, 0);
+    for (const [u, dz, w, d] of [[0, -9, 28, 0.5], [-14, 0, 0.5, 18], [14, 0, 0.5, 18]]) {
+      box3(w, 3.4, d, WALL2, x + u, 1.7, dz);
+      solid2(x + u, dz, w, d, 3.4);
+      box3(w + 0.1, 0.5, d + 0.1, TRIM, x + u, 3.6, dz);
+    }
+    if (market) for (const u of [-10, -6, 6, 10]) {
+      box3(1.2, 1.6, 8, 10252624, x + u, 0.8, -2);
+      solid2(x + u, -2, 1.2, 8, 1.6);
+      for (let k = 0; k < 8; k++) box3(1.3, 0.35, 0.6, [13912123, 14721072, 7319103, 2719929][(k + Math.abs(u)) % 4], x + u, 1.8, k - 5.5);
+    }
+    else for (const u of [-9, 9]) for (const dz of [-5, 0, 5]) {
+      box3(2, 0.1, 1.4, 11879215, x + u, 0.8, dz);
+      box3(0.2, 0.8, 0.2, 3877408, x + u, 0.4, dz);
+      solid2(x + u, dz, 2, 1.4, 0.85);
+      for (const k of [-1.4, 1.4]) box3(0.5, 0.5, 0.6, 7029032, x + u + k, 0.25, dz);
+    }
+    box3(5, 1.05, 1, 8014376, x, 0.53, -2);
+    solid2(x, -2, 5, 1, 1.15);
+    for (const u of [-14, 14]) box3(0.5, 4.6, 0.5, TRIM, x + u, 2.3, 9);
+    box3(28.5, 0.8, 0.5, TRIM, x, 4.9, 9);
+    const sign = nameTag2(market ? "سوپرمارکت" : "رستوران");
+    sign.material.depthTest = true;
+    sign.scale.multiplyScalar(5);
+    sign.position.set(x, 6.3, z + 9);
+    scene2.add(sign);
+  }
+  function createFood({ player, money, pay, ready, say: say2, save }) {
+    let energy = 100, t = 0, open = null;
+    const bag = /* @__PURE__ */ new Map(), fridge = /* @__PURE__ */ new Map();
+    document.getElementById("health").insertAdjacentHTML("afterend", '<div id="energyRow">انرژی: <b id="energyText"></b><span style="display:block;height:8px;background:#0008;border-radius:4px;overflow:hidden"><i id="energy" style="display:block;height:100%"></i></span></div>');
+    document.head.insertAdjacentHTML("beforeend", `<style>
+#marketBtn{display:none;position:fixed;bottom:208px;right:12px;font-size:18px;padding:12px 22px;background:#2e8b57}
+#food{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
+#foodBox{width:min(420px,92vw);max-height:92%;overflow:auto;background:#1f2a26;border-radius:14px;padding:12px;text-align:center}
+#foodBox h2{margin:0;color:#ffd23f}#foodBox h3{margin:8px 0 2px;font-size:14px;color:#8fe3c8}
+@media (max-height:480px){#marketBtn{bottom:92px;right:150px}}
+</style>`);
+    document.body.insertAdjacentHTML("beforeend", '<button id="marketBtn">خرید خوراکی</button><div id="food"><div id="foodBox"><h2 id="foodTitle"></h2><div id="foodInfo"></div><div id="foodList"></div><button id="foodClose">بستن</button></div></div>');
+    const el = (id2) => document.getElementById(id2);
+    const info = (name) => FOODS.concat(OLD, MEALS).find((f) => f[0] === name);
+    const add2 = (map2, name, n) => {
+      const v = (map2.get(name) || 0) + n;
+      v > 0 ? map2.set(name, v) : map2.delete(name);
+    };
+    const row = (text, label, off, click) => {
+      const d = document.createElement("div");
+      d.className = "row";
+      const s = document.createElement("div");
+      s.textContent = text;
+      const b = Object.assign(document.createElement("button"), { textContent: label, disabled: off, onclick: () => {
+        if (!ready()) return say2("کمی صبر کن");
+        click();
+        save();
+        draw();
+      } });
+      d.append(s, b);
+      return d;
+    };
+    const head = (text) => Object.assign(document.createElement("h3"), { textContent: text });
+    function draw() {
+      const list = [];
+      el("foodTitle").textContent = { market: "سوپرمارکت", restaurant: "رستوران", fridge: "یخچال" }[open];
+      el("foodInfo").textContent = `انرژی: ${fa2(energy)}٪` + (open !== "fridge" ? ` — نقد + کارت: ${fa2(money())}` : "");
+      if (open === "market") for (const [name, e, price] of FOODS)
+        list.push(row(
+          `${name} — انرژی ${fa2(e)}٪ — ${fa2(price)} سکه (در کیسه: ${fa2(bag.get(name) || 0)})`,
+          "خرید",
+          money() < price || (bag.get(name) || 0) >= 99,
+          () => {
+            pay(price);
+            add2(bag, name, 1);
+          }
+        ));
+      else if (open === "restaurant") for (const [name, e, price] of MEALS)
+        list.push(row(
+          `${name} — انرژی ${fa2(e)}٪ — ${fa2(price)} سکه`,
+          "سفارش و خوردن",
+          money() < price || energy >= 100,
+          () => {
+            pay(price);
+            energy = Math.min(100, Math.round((energy + e) * 10) / 10);
+            say2("نوش جان");
+          }
+        ));
+      else {
+        list.push(head("داخل یخچال"));
+        for (const [name, n] of fridge) list.push(row(
+          `${name} × ${fa2(n)} — انرژی ${fa2(info(name)[1])}٪`,
+          "بخور",
+          energy >= 100,
+          () => {
+            add2(fridge, name, -1);
+            energy = Math.min(100, Math.round((energy + info(name)[1]) * 10) / 10);
+          }
+        ));
+        if (!fridge.size) list.push("خالی است");
+        list.push(head("کیسه‌ی خرید"));
+        for (const [name, n] of bag) list.push(row(
+          `${name} × ${fa2(n)}`,
+          "بگذار در یخچال",
+          false,
+          () => {
+            const m = Math.min(n, 99 - (fridge.get(name) || 0));
+            add2(fridge, name, m);
+            add2(bag, name, -m);
+          }
+        ));
+        if (!bag.size) list.push("خالی است؛ از سوپرمارکت خرید کن");
+      }
+      el("foodList").replaceChildren(...list);
+    }
+    const near = () => {
+      const p = player();
+      return p.car || p.ride || p.dead > 0 ? null : FOOD_PLACES.find((f) => Math.hypot(p.x - f.x, p.z - f.z) < 3)?.kind || null;
+    };
+    const show = (kind) => {
+      open = kind;
+      el("food").style.display = kind ? "flex" : "none";
+      if (kind) draw();
+    };
+    el("marketBtn").onclick = () => {
+      if (near()) show(near());
+    };
+    el("foodClose").onclick = () => show(null);
+    addEventListener("keydown", (e) => {
+      if (e.code === "Escape") return show(null);
+      if (e.code !== "KeyE" || e.repeat || e.target.tagName === "INPUT") return;
+      if (open && open !== "fridge") show(null);
+      else if (el("marketBtn").style.display === "block") show(near());
+    });
+    const load = (map2, s) => {
+      map2.clear();
+      for (const [k, n] of Object.entries(s || {})) if (info(k) && Number.isInteger(n) && n > 0) map2.set(k, Math.min(n, 99));
+    };
+    return {
+      get open() {
+        return !!open;
+      },
+      get energy() {
+        return energy;
+      },
+      openFridge: () => show("fridge"),
+      tick(dt) {
+        if (!ready() || (t += dt) < EVERY) return;
+        t -= EVERY;
+        const before = energy;
+        energy = Math.max(0, Math.round((energy - LOSS) * 10) / 10);
+        if (before > 20 && energy <= 20) say2("گرسنه‌ای؛ چیزی بخور");
+        if (before > 0 && energy <= 0) say2("انرژی‌ات تمام شد؛ دیگر نمی‌توانی بدوی");
+        if (open) draw();
+      },
+      hud(paused2) {
+        const at2 = !paused2 && !open && near();
+        el("marketBtn").style.display = at2 ? "block" : "none";
+        if (at2) el("marketBtn").textContent = at2 === "market" ? "خرید خوراکی" : "منوی رستوران";
+        if (paused2 && open) show(null);
+        el("energyText").textContent = fa2(energy) + "٪";
+        el("energy").style.width = energy + "%";
+        el("energy").style.background = energy > 50 ? "#8fd14f" : energy > 20 ? "#ffb020" : "#ff3b30";
+      },
+      save: () => ({ energy, et: Math.floor(t), bag: Object.fromEntries(bag), fridge: Object.fromEntries(fridge) }),
+      load(s) {
+        if (Number.isFinite(s.energy)) energy = Math.min(100, Math.max(0, s.energy));
+        if (Number.isFinite(s.et)) t = Math.min(EVERY, Math.max(0, s.et));
+        load(bag, s.bag);
+        load(fridge, s.fridge);
+      }
+    };
+  }
+
+  // interiors.js
+  var Y = 300;
+  var PLANS = [["k", "b", "l", "w"], ["b", "w", "k", "l"], ["w", "l", "b", "k"], ["l", "k", "w", "b"]];
+  var WALL = [15785912, 14213328, 15320242, 13621480];
+  var SOFA = [9318235, 2059098, 3100559, 10506797];
+  var origin = (n) => ({ x: -800 - n % 8 * 40, z: -600 + Math.floor(n % 64 / 8) * 40 });
+  function createInteriors({ THREE: THREE6, scene: scene2, mat: mat2, doors: doors2, player, move, me, net: net2, say: say2, stars, openFridge }) {
+    const built = /* @__PURE__ */ new Map(), owners = [];
+    let inside = null, pending = null, visitor = null, actions = [], shown = "";
+    function build2(n) {
+      if (built.has(n)) return built.get(n);
+      const o = origin(n), g = new THREE6.Group(), solids = [], plan = PLANS[n % 4], flip = n >> 2 & 1 ? -1 : 1, wall = WALL[n >> 3 & 3], sofa = SOFA[(n >> 3) + n & 3];
+      let fridge;
+      const box3 = (w, h, d, c, x, y, z, hard) => {
+        const m = new THREE6.Mesh(new THREE6.BoxGeometry(w, h, d), mat2(c));
+        m.position.set(o.x + x, Y + y, o.z + z);
+        g.add(m);
+        if (hard) solids.push([o.x + x - w / 2, o.x + x + w / 2, o.z + z - d / 2, o.z + z + d / 2]);
+      };
+      const W = (w, d, x, z) => box3(w, 2, d, wall, x, 1, z, true);
+      box3(40, 0.1, 40, 1513244, 0, -0.4, 0);
+      box3(14.4, 0.2, 12.4, 12096624, 0, -0.1, 0);
+      W(14.4, 0.2, 0, -6.1);
+      W(14.4, 0.2, 0, 6.1);
+      W(0.2, 12, -7.1, 0);
+      W(0.2, 12, 7.1, 0);
+      box3(1.6, 1.9, 0.1, 7029032, 0, 0.95, 5.96);
+      box3(1.4, 0.04, 0.8, 10169388, 0, 0.02, 5.3);
+      plan.forEach((room2, slot) => {
+        const sx = (slot % 2 ? 1 : -1) * flip, sz = slot < 2 ? -1 : 1;
+        const f = (w, h, d, c, u, y, v, hard) => box3(w, h, d, c, sx * (2 + u), y, sz * v, hard);
+        const side = (a, b) => f(0.16, 2, b - a, wall, 0, 1, (a + b) / 2, true);
+        f(5, 0.16, 0.16, wall, 2.5, 0.08, 0);
+        W(5, 0.16, sx * 4.5, 0);
+        if (room2 === "w") {
+          side(0, 0.8);
+          side(2.2, 3.8);
+          side(5.2, 6);
+          W(5, 0.16, sx * 4.5, sz * 3);
+        } else {
+          side(0, 2.2);
+          side(3.8, 6);
+        }
+        if (room2 === "l") {
+          f(3, 0.02, 3.4, 8010555, 2.8, 0.02, 3);
+          f(0.5, 0.55, 2.4, 4861984, 4.7, 0.28, 3, true);
+          f(0.12, 1, 1.8, 1052692, 4.75, 1.15, 3);
+          f(0.02, 0.86, 1.66, 4961238, 4.68, 1.15, 3);
+          f(0.9, 0.5, 2.4, sofa, 1.6, 0.25, 3, true);
+          f(0.3, 1, 2.4, sofa, 1.2, 0.5, 3);
+          for (const v of [1.85, 4.15]) f(0.9, 0.75, 0.25, sofa, 1.6, 0.38, v);
+          f(0.8, 0.4, 1.2, 7029032, 2.9, 0.2, 3, true);
+          f(0.4, 0.4, 0.4, 10838333, 4.6, 0.2, 5.5, true);
+          f(0.7, 0.8, 0.7, 4160058, 4.6, 0.8, 5.5);
+        } else if (room2 === "k") {
+          f(5, 0.02, 6, 14278112, 2.5, 0.01, 3);
+          f(0.9, 1.9, 0.9, 16054008, 4.5, 0.95, 0.65, true);
+          f(0.04, 0.03, 0.9, 9082011, 4.04, 1.3, 0.65);
+          for (const y of [1.55, 0.9]) f(0.06, 0.4, 0.05, 5593183, 4.02, y, 0.95);
+          fridge = { x: o.x + sx * 5.6, z: o.z + sz * 0.9 };
+          f(0.8, 0.9, 3.8, 10252624, 4.55, 0.45, 3.5, true);
+          f(0.9, 0.08, 3.9, 3356735, 4.55, 0.94, 3.5);
+          for (const u of [4.35, 4.75]) for (const v of [2.2, 2.7]) f(0.28, 0.04, 0.28, 13842988, u, 1, v);
+          f(0.6, 0.04, 0.8, 13225170, 4.55, 1, 4.4);
+          f(0.06, 0.4, 0.06, 9080212, 4.85, 1.15, 4.4);
+          f(1.4, 0.08, 1.4, 12157018, 2, 0.75, 4.6, true);
+          f(0.2, 0.75, 0.2, 7029032, 2, 0.37, 4.6);
+          for (const v of [3.55, 5.65]) f(0.6, 0.45, 0.5, 7029032, 2, 0.23, v);
+        } else if (room2 === "b") {
+          f(2.6, 0.45, 2, 7029032, 3.6, 0.23, 3, true);
+          f(2.5, 0.2, 1.9, 16053488, 3.6, 0.55, 3);
+          f(1.7, 0.1, 1.95, sofa, 3.2, 0.67, 3);
+          f(0.5, 0.16, 1.2, 16777215, 4.55, 0.72, 3);
+          f(0.15, 1.1, 2.1, 4861984, 4.93, 0.55, 3);
+          f(0.6, 0.55, 0.6, 10252624, 4.55, 0.28, 1.4, true);
+          f(0.3, 0.3, 0.3, 16769162, 4.55, 0.75, 1.4);
+          f(2.4, 1.9, 0.7, 9067058, 2.4, 0.95, 5.55, true);
+          f(0.05, 1.7, 0.02, 3877408, 2.4, 0.95, 5.19);
+        } else {
+          f(5, 0.02, 6, 10473686, 2.5, 0.01, 3);
+          f(0.7, 0.45, 0.6, 16777215, 4.3, 0.23, 1.5, true);
+          f(0.3, 0.9, 0.7, 16054008, 4.8, 0.45, 1.5, true);
+          for (const v of [0.45, 5.55]) {
+            f(0.8, 0.85, 0.55, 16777215, 2, 0.43, v, true);
+            f(0.6, 0.7, 0.05, 9430015, 2, 1.45, v < 3 ? 0.12 : 5.95);
+          }
+          f(1.5, 0.55, 2.6, 16777215, 4.15, 0.28, 4.55, true);
+          f(1.25, 0.04, 2.35, 4961238, 4.15, 0.57, 4.55);
+          f(0.08, 1.9, 0.08, 9080212, 4.85, 0.95, 3.45);
+          f(0.35, 0.08, 0.2, 9080212, 4.7, 1.9, 3.45);
+        }
+      });
+      scene2.add(g);
+      const room = { g, solids, fridge, o };
+      built.set(n, room);
+      return room;
+    }
+    document.head.insertAdjacentHTML("beforeend", `<style>
+#homeBtns{position:fixed;bottom:208px;right:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#homeBtns button{font-size:17px;padding:10px 18px;background:#8a5a32}
+#guest{display:none;position:fixed;top:32%;left:50%;transform:translateX(-50%);z-index:11;background:#000d;border-radius:12px;padding:12px 18px;text-align:center}
+#guest button{margin:6px}
+@media (max-height:480px){#homeBtns{bottom:92px;right:150px}}
+</style>`);
+    document.body.insertAdjacentHTML("beforeend", '<div id="homeBtns"></div><div id="guest"><div id="guestText"></div><button id="yes">راه بده</button><button id="no">رد کن</button></div>');
+    const el = (id2) => document.getElementById(id2);
+    function chime(kind) {
+      try {
+        const a = chime.a ??= new AudioContext();
+        a.resume();
+        const notes = kind === "ring" ? [[880, 0, 0.35], [660, 0.35, 0.5]] : [[120, 0, 0.09], [120, 0.18, 0.09], [120, 0.36, 0.09]];
+        for (const [hz, at2, len] of notes) {
+          const osc = a.createOscillator(), v = a.createGain(), t = a.currentTime + at2;
+          osc.frequency.value = hz;
+          v.gain.setValueAtTime(0.2, t);
+          v.gain.exponentialRampToValueAtTime(1e-3, t + len);
+          osc.connect(v).connect(a.destination);
+          osc.start(t);
+          osc.stop(t + len);
+        }
+      } catch {
+      }
+    }
+    const front2 = (slot) => {
+      const d = doors2[slot];
+      return d && { x: d.x, z: d.z, f: d.f };
+    };
+    function enter2(house2, slot) {
+      if (stars()) return say2("تا پلیس دنبالت است نمی‌توانی وارد خانه شوی");
+      const r = build2(house2);
+      inside = { house: house2, slot, ...r };
+      move(r.o.x, Y, r.o.z + 4.8, Math.PI);
+      say2("خوش آمدی");
+    }
+    function leave() {
+      const d = front2(inside.slot);
+      inside = null;
+      visitor = null;
+      el("guest").style.display = "none";
+      move(d.x, null, d.z + d.f * 0.7, d.f > 0 ? 0 : Math.PI);
+    }
+    function ask(kind, owner, slot) {
+      chime(kind);
+      if (!net2()?.door) return say2("کسی در را باز نکرد (صاحب‌خانه آنلاین نیست)");
+      if (pending && Date.now() - pending.at < 5e3) return say2("کمی صبر کن");
+      const request = pending = { ...owner, slot, at: Date.now() };
+      net2().door({ t: kind, from: me().name, to: owner.name });
+      say2(kind === "ring" ? "زنگ زدی؛ منتظر بمان" : "در زدی؛ منتظر بمان");
+      setTimeout(() => {
+        if (pending === request) {
+          pending = null;
+          say2("کسی در را باز نکرد");
+        }
+      }, 2e4);
+    }
+    function answer(ok) {
+      if (visitor) net2()?.door?.({ t: ok ? "yes" : "no", from: me().name, to: visitor });
+      visitor = null;
+      el("guest").style.display = "none";
+    }
+    el("yes").onclick = () => answer(true);
+    el("no").onclick = () => answer(false);
+    function choices() {
+      const p = player(), near = (x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
+      if (p.car || p.ride || p.dead > 0) return [];
+      if (inside) {
+        if (near(inside.o.x, inside.o.z + 5.2, 1.3)) return [["خروج از خانه", leave]];
+        return inside.fridge && near(inside.fridge.x, inside.fridge.z, 1.7) ? [["باز کردن یخچال", () => inside.house === (me().house || 0) ? openFridge() : say2("فقط صاحب‌خانه می‌تواند یخچال را باز کند")]] : [];
+      }
+      const mine2 = (me().house || 0) % doors2.length;
+      for (let slot = 0; slot < doors2.length; slot++) {
+        const d = front2(slot);
+        if (!d || !near(d.x, d.z + d.f * 0.6, 1.8)) continue;
+        if (slot === mine2) return [["ورود به خانه‌ات", () => enter2(me().house || 0, slot)]];
+        const owner = owners[slot];
+        return owner ? [[`زنگ خانه‌ی ${owner.name}`, () => ask("ring", owner, slot)], ["در زدن", () => ask("knock", owner, slot)]] : [];
+      }
+      return [];
+    }
+    addEventListener("keydown", (e) => {
+      if (e.code === "KeyE" && !e.repeat && e.target.tagName !== "INPUT" && shown) actions[0]?.[1]();
+    });
+    return {
+      get inside() {
+        return inside;
+      },
+      floor: Y,
+      owner(name, house2) {
+        if (name !== me().name) owners[house2 % doors2.length] = { name, house: house2 };
+      },
+      blocked(x, z) {
+        return inside.solids.some(([a, b, c, d]) => (x - Math.max(a, Math.min(x, b))) ** 2 + (z - Math.max(c, Math.min(z, d))) ** 2 < 0.12);
+      },
+      hud(paused2) {
+        actions = paused2 ? [] : choices();
+        const key = actions.map((a) => a[0]).join("|");
+        if (key === shown) return;
+        shown = key;
+        el("homeBtns").replaceChildren(...actions.map(([label], i) => Object.assign(document.createElement("button"), { textContent: label, onclick: () => actions[i]?.[1]() })));
+      },
+      receive(m) {
+        if (!m || typeof m.from !== "string" || m.to !== me()?.name) return;
+        const from = m.from.slice(0, 16);
+        if (m.t === "ring" || m.t === "knock") {
+          if (!inside || inside.house !== (me().house || 0)) return;
+          visitor = from;
+          chime(m.t);
+          el("guestText").textContent = `${from} ${m.t === "ring" ? "زنگ می‌زند" : "در می‌زند"}`;
+          el("guest").style.display = "block";
+        } else if (pending?.name === from) {
+          const p = pending;
+          pending = null;
+          if (m.t !== "yes") return say2(`${from} اجازه نداد`);
+          const d = front2(p.slot), at2 = player();
+          if (!at2.car && !at2.ride && Math.hypot(at2.x - d.x, at2.z - d.z) < 6) enter2(p.house, p.slot);
+          else say2("اجازه داد، ولی از در دور شده بودی");
+        }
+      }
+    };
+  }
+
+  // bank.js
+  var BANK = { i: 3, j: 1, x: 800, z: 158 };
+  var ATMS = [
+    [30, 12, -1],
+    [-60, -12, 1],
+    [130, 84, 1],
+    [-130, 108, -1],
+    [490, 12, -1],
+    [610, 108, -1],
+    [-330, -12, 1],
+    [-150, 372, -1],
+    [890, 204, -1],
+    [700, -180, -1]
+  ];
+  var DAY = 240;
+  var FEE = 0.1;
+  var LATE = 0.02;
+  var SAVE_RATE = 5e-3;
+  var SAVE_MAX = 25e3;
+  var PER_JOB = 5e4;
+  var LOAN_MAX = 5e6;
+  var fa3 = (n) => Math.floor(n).toLocaleString("fa");
+  var digits = (t) => Number(t.replace(/[۰-۹٠-٩]/g, (d) => d.charCodeAt(0) & 15).replace(/[,٬\s]/g, ""));
+  function buildBank(api2, nameTag2, scene2) {
+    const dz = BANK.z + 130;
+    const box3 = (w, h, d, c, bx, y, z) => api2.box(w, h, d, c, bx, y, z), solid2 = (bx, z, w, d, h) => api2.solid(bx, z, w, d, h);
+    const x = BANK.x, WALL2 = 15127210, TRIM = 2059098;
+    const sign = (text, sx, y, z, k) => {
+      const s = nameTag2(text);
+      s.material.depthTest = true;
+      s.scale.multiplyScalar(k);
+      s.position.set(sx, y, z);
+      scene2.add(s);
+    };
+    box3(28, 0.06, 18, 14209216, x, 0.06, -130 + dz);
+    for (const [u, z, w, d] of [[0, -139 + dz, 28, 0.5], [-14, -130 + dz, 0.5, 18], [14, -130 + dz, 0.5, 18]]) {
+      box3(w, 3.6, d, WALL2, x + u, 1.8, z);
+      solid2(x + u, z, w, d, 3.6);
+      box3(w + 0.1, 0.4, d + 0.1, TRIM, x + u, 3.8, z);
+    }
+    for (const u of [-14, -5, 5, 14]) {
+      box3(0.8, 5, 0.8, 16053488, x + u, 2.5, dz - 121);
+      solid2(x + u, dz - 121, 0.8, 0.8, 5);
+    }
+    box3(29, 0.9, 1, TRIM, x, 5.4, dz - 121);
+    box3(8, 1.1, 1, 8014376, x, 0.55, dz - 132);
+    box3(8.3, 0.1, 1.2, TRIM, x, 1.15, dz - 132);
+    solid2(x, dz - 132, 8.3, 1.2, 1.2);
+    sign("بانک کویر", x, 6.8, dz - 121, 5);
+    for (const [ax, az, f] of ATMS) {
+      box3(1, 1.9, 0.6, TRIM, ax, 0.95, az);
+      solid2(ax, az, 1, 0.6, 1.9);
+      box3(0.7, 0.5, 0.05, 9430015, ax, 1.35, az + f * 0.31);
+      box3(0.6, 0.08, 0.2, 2237739, ax, 0.95, az + f * 0.34);
+      sign("خودپرداز", ax, 2.35, az, 1.4);
+    }
+  }
+  function createBank({ scene: scene2, teller: teller2, nameTag: nameTag2, player, cash, addCash, jobs, ready, say: say2, save, send, claim: claim2 }) {
+    let B2 = { bal: 0, sav: 0, debt: 0, t: 0, log: [] }, open = null, busy2 = false;
+    teller2.position.set(BANK.x, 0, BANK.z - 3.2);
+    const tag2 = nameTag2("کارمند بانک");
+    tag2.position.set(BANK.x, 2.15, BANK.z - 3.2);
+    scene2.add(tag2);
+    const log = (what, n) => {
+      B2.log.unshift([what, Math.floor(n)]);
+      B2.log.length = Math.min(B2.log.length, 10);
+    };
+    document.head.insertAdjacentHTML("beforeend", `<style>
+#bankBtn{display:none;position:fixed;bottom:208px;right:12px;font-size:18px;padding:12px 22px;background:#1f6b5a}
+#bank{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
+#bankBox{width:min(460px,92vw);max-height:94%;overflow:auto;background:#1d2624;border-radius:14px;padding:12px;text-align:center;line-height:1.8}
+#bankBox h2{margin:0;color:#ffd23f}#bankBox h3{margin:8px 0 2px;font-size:14px;color:#8fe3c8}
+#bankBox input{font:inherit;width:44%;margin:2px;padding:6px;border-radius:8px;border:0;text-align:center;user-select:text;-webkit-user-select:text}
+#bankBox button{margin:2px;padding:6px 12px}#bankBox button:disabled{background:#555}#bankNote{color:#ffcc66;min-height:1.8em}#bankLog{font-size:13px;opacity:.8}
+@media (max-height:480px){#bankBtn{bottom:92px;right:150px}}
+</style>`);
+    document.body.insertAdjacentHTML("beforeend", `<button id="bankBtn"></button><div id="bank"><div id="bankBox"><h2 id="bankTitle"></h2><div id="bankInfo"></div>
+<input id="bankSum" inputmode="numeric" placeholder="مبلغ (سکه)"><div id="bankNote"></div>
+<h3>کارت و پول نقد</h3><button data-op="in">واریز نقد</button><button data-op="out">برداشت</button>
+<div class="branch"><h3>پس‌انداز (سود روزانه ${(SAVE_RATE * 100).toLocaleString("fa")}٪، تا ${fa3(SAVE_MAX)}، فقط وقتی وام نداری)</h3><button data-op="toSav">از کارت به پس‌انداز</button><button data-op="fromSav">از پس‌انداز به کارت</button>
+<h3>وام (کارمزد ${fa3(FEE * 100)}٪، هر روز ${fa3(10)}٪ بدهی از کارت کم می‌شود)</h3><div id="loanInfo"></div><button data-op="loan">گرفتن وام</button><button data-op="repay">پرداخت بدهی</button></div>
+<h3>انتقال به بازیکن دیگر</h3><input id="bankTo" maxlength="16" placeholder="اسم کاربری گیرنده"><button data-op="send">انتقال</button>
+<h3>گردش حساب</h3><div id="bankLog"></div><button id="bankClose">بستن</button></div></div>`);
+    const el = (id2) => document.getElementById(id2);
+    const limit = () => Math.min(LOAN_MAX, jobs() * PER_JOB);
+    function draw() {
+      el("bankTitle").textContent = open === "atm" ? "خودپرداز" : "بانک کویر";
+      el("bankInfo").textContent = `نقد: ${fa3(cash())} — کارت: ${fa3(B2.bal)}` + (open === "atm" ? "" : ` — پس‌انداز: ${fa3(B2.sav)}`);
+      el("loanInfo").textContent = `بدهی: ${fa3(B2.debt)} — سقف وام تو: ${fa3(limit())} (هر تحویل بسته ${fa3(PER_JOB)})`;
+      el("bankBox").querySelector(".branch").style.display = open === "atm" ? "none" : "block";
+      el("bankLog").replaceChildren(...B2.log.map(([w, n]) => Object.assign(document.createElement("div"), { textContent: `${w}: ${fa3(n)}` })));
+    }
+    const note = (t) => {
+      el("bankNote").textContent = t;
+      draw();
+    };
+    async function run(op) {
+      if (busy2) return;
+      if (!ready()) return note("پیشرفتت هنوز خوانده نشده؛ کمی صبر کن");
+      const n = digits(el("bankSum").value);
+      if (!Number.isSafeInteger(n) || n <= 0 || n > 1e9) return note("یک مبلغ درست بنویس");
+      let what;
+      if (op === "in") {
+        if (n > cash()) return note("این‌قدر پول نقد نداری");
+        addCash(-n);
+        B2.bal += n;
+        what = "واریز نقد";
+      } else if (op === "out") {
+        if (n > B2.bal) return note("موجودی کارت کافی نیست");
+        B2.bal -= n;
+        addCash(n);
+        what = "برداشت";
+      } else if (op === "toSav") {
+        if (n > B2.bal) return note("موجودی کارت کافی نیست");
+        B2.bal -= n;
+        B2.sav += n;
+        what = "واریز به پس‌انداز";
+      } else if (op === "fromSav") {
+        if (n > B2.sav) return note("پس‌انداز کافی نیست");
+        B2.sav -= n;
+        B2.bal += n;
+        what = "برداشت از پس‌انداز";
+      } else if (op === "loan") {
+        if (B2.debt > 0) return note("اول وام قبلی را تسویه کن");
+        if (n > limit()) return note(`سقف وام تو ${fa3(limit())} سکه است`);
+        B2.bal += n;
+        B2.debt = Math.ceil(n * (1 + FEE));
+        what = "دریافت وام";
+      } else if (op === "repay") {
+        const paid = Math.min(n, B2.debt);
+        if (!paid) return note("بدهی نداری");
+        if (paid > B2.bal) return note("موجودی کارت کافی نیست");
+        B2.bal -= paid;
+        B2.debt -= paid;
+        log("پرداخت بدهی", paid);
+        save();
+        return note("پرداخت شد");
+      } else {
+        const to = el("bankTo").value.trim();
+        if (!to) return note("اسم گیرنده را بنویس");
+        if (n > B2.bal) return note("موجودی کارت کافی نیست");
+        busy2 = true;
+        B2.bal -= n;
+        const error = await send(to, n);
+        busy2 = false;
+        if (error) {
+          B2.bal += n;
+          return note(error);
+        }
+        what = "انتقال به " + to;
+      }
+      log(what, n);
+      el("bankSum").value = "";
+      save();
+      note("انجام شد");
+    }
+    async function receive() {
+      if (!ready() || busy2) return;
+      busy2 = true;
+      const list = await claim2();
+      busy2 = false;
+      for (const [from, n] of list) {
+        B2.bal += n;
+        log("دریافت از " + from, n);
+        say2(`${fa3(n)} سکه از ${from} به کارتت واریز شد`);
+      }
+      if (list.length) {
+        save();
+        if (open) draw();
+      }
+    }
+    setInterval(receive, 2e4);
+    const near = () => {
+      const p = player();
+      if (p.car || p.ride || p.dead > 0) return null;
+      if (Math.hypot(p.x - BANK.x, p.z - BANK.z) < 3.5) return "bank";
+      return ATMS.some(([x, z, f]) => Math.hypot(p.x - x, p.z - z - f * 0.9) < 1.6) ? "atm" : null;
+    };
+    const show = (kind) => {
+      open = kind;
+      el("bank").style.display = kind ? "flex" : "none";
+      if (kind) {
+        el("bankNote").textContent = "";
+        draw();
+        receive();
+      }
+    };
+    el("bankBtn").onclick = () => show(near());
+    el("bankClose").onclick = () => show(null);
+    for (const b of el("bankBox").querySelectorAll("[data-op]")) b.onclick = () => run(b.dataset.op);
+    addEventListener("keydown", (e) => {
+      if (e.code === "Escape") return show(null);
+      if (e.target.tagName === "INPUT" || e.code !== "KeyE" || e.repeat) return;
+      if (open) show(null);
+      else if (el("bankBtn").style.display === "block") show(near());
+    });
+    return {
+      get open() {
+        return !!open;
+      },
+      hud(paused2) {
+        const n = !paused2 && !open && near();
+        el("bankBtn").style.display = n ? "block" : "none";
+        if (n) el("bankBtn").textContent = n === "atm" ? "خودپرداز" : "خدمات بانکی";
+        if (paused2 && open) show(null);
+      },
+      get balance() {
+        return B2.bal;
+      },
+      charge(n) {
+        B2.bal -= n;
+        log("خرید با کارت", n);
+      },
+      tick(dt) {
+        if (!ready() || (B2.t += dt) < DAY) return;
+        B2.t = 0;
+        if (B2.debt > 0) {
+          const due = Math.min(B2.debt, Math.ceil(B2.debt * 0.1) + 1e3);
+          if (B2.bal >= due) {
+            B2.bal -= due;
+            B2.debt -= due;
+            log("قسط وام", due);
+            say2(`قسط وام کم شد: ${fa3(due)}`);
+          } else {
+            const fine = Math.ceil(B2.debt * LATE);
+            B2.debt += fine;
+            log("دیرکرد وام", fine);
+            say2("قسط وام پرداخت نشد؛ دیرکرد خوردی");
+          }
+        } else {
+          const gain = Math.min(SAVE_MAX, Math.floor(B2.sav * SAVE_RATE));
+          if (gain) {
+            B2.sav += gain;
+            log("سود پس‌انداز", gain);
+          }
+        }
+        if (open) draw();
+      },
+      save: () => ({ ...B2, t: Math.floor(B2.t) }),
+      load(s) {
+        if (!s) return;
+        for (const k of ["bal", "sav", "debt", "t"]) if (Number.isFinite(s[k]) && s[k] >= 0) B2[k] = s[k];
+        if (Array.isArray(s.log)) B2.log = s.log.filter((e) => Array.isArray(e)).slice(0, 10);
       }
     };
   }
@@ -2172,8 +2857,8 @@
   var ROAD = 18;
   var PAVE = 3.5;
   var IN = 10.6;
-  var CITY_A = { ox: 0, i0: -3, i1: 3, j0: -3, j1: 3 };
-  var CITY_B = { ox: 464, i0: 0, i1: 4, j0: -3, j1: 3, lights: true };
+  var CITY_A = { ox: 0, i0: -5, i1: 3, j0: -3, j1: 5 };
+  var CITY_B = { ox: 464, i0: 0, i1: 6, j0: -3, j1: 5, lights: true };
   var CITIES = [CITY_A, CITY_B];
   for (const c of CITIES) Object.assign(c, { x0: c.ox + c.i0 * BLOCK, x1: c.ox + c.i1 * BLOCK, z0: c.j0 * BLOCK, z1: c.j1 * BLOCK });
   var FLAT = [...CITIES, { x0: -22, x1: 22, z0: -372, z1: -326 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
@@ -2197,7 +2882,7 @@
     const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2;
     const dunes = 7 + 5 * Math.sin(x * 0.028 + Math.sin(z * 0.017) * 2) + 4 * Math.sin(z * 0.041 + x * 0.013);
     const peaks = 45 + 30 * Math.sin(x * 0.019) * Math.cos(z * 0.023) + 18 * Math.sin((x + z) * 0.037);
-    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(860, 1080, Math.hypot(x - 280, z));
+    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(860, 1080, Math.hypot(x - 280, z)) * smooth(0, 80, outside(x, z));
     const wet = 1 - smooth(RIVER_HALF - 4, RIVER_HALF + 12, Math.abs(x - riverX(z)));
     H2[j * (SEG + 1) + i] = h + (-7 - h) * wet;
   }
@@ -2350,7 +3035,7 @@
       box2(2.8, 0.4, 2.8, 10252624, x, h + 5.2, z);
     }
   }
-  var HOSPITAL = { i: -2, j: 0, x: -144, z: 13 };
+  var HOSPITAL = { i: -4, j: 3, x: -336, z: 301 };
   function hospital(cx, cz) {
     const WHITE2 = 16053488, RED = 14036783, GLASS = 3104115, bz = cz + 4, front2 = bz - 7;
     box2(26, 9, 14, WHITE2, cx, 4.5, bz);
@@ -2370,11 +3055,11 @@
   }
   var HOME_BLOCKS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
   var HOME_PLOTS = [[-1, 1], [1, 1], [-1, -1], [1, -1]].flatMap(([a, b]) => HOME_BLOCKS.map(([i, j]) => [i, j, a, b]));
-  var STATION = { i: -3, j: 0, x: -240, z: 11 };
-  var IMPOUND = [[-248, 19], [-232, 19], [-240, 19]];
+  var STATION = { i: -5, j: -2, x: -432, z: -181 };
+  var IMPOUND = [[-440, -173], [-424, -173], [-432, -173]];
   function station(cx, cz) {
-    const WALL = 14278112, GREEN = 1532986, GLASS = 3104115, bz = cz + 8, front2 = bz - 5;
-    box2(24, 7.5, 10, WALL, cx, 3.75, bz);
+    const WALL2 = 14278112, GREEN = 1532986, GLASS = 3104115, bz = cz + 8, front2 = bz - 5;
+    box2(24, 7.5, 10, WALL2, cx, 3.75, bz);
     solid(cx, bz, 24, 10, 7.5);
     box2(24.4, 1, 10.4, GREEN, cx, 7.6, bz);
     for (const y of [2.4, 5.4]) for (const u of [-9, -5, 5, 9]) box2(2, 1.6, 0.12, GLASS, cx + u, y, front2 - 0.05);
@@ -2390,7 +3075,7 @@
       scene.add(sign);
     }
   }
-  var TAXI = { i: 0, j: 0, x: 512, z: 26 };
+  var TAXI = { i: 4, j: -2, x: 896, z: -166 };
   function taxiOffice(cx, z0) {
     const front2 = z0 + 16, bz = front2 + 6, DARK = 2764083, GLASS = 3104115;
     box2(26, 8, 12, YELLOW, cx, 4, bz);
@@ -2408,8 +3093,8 @@
     sign.position.set(cx, 10.4, front2);
     scene.add(sign);
   }
-  var OLD_PUMP = { i: -2, j: -1 };
-  var NEW_PUMP = { i: 1, j: 1 };
+  var OLD_PUMP = { i: 1, j: 3 };
+  var NEW_PUMP = { i: 4, j: 3 };
   var pumps = [];
   function petrolStation(cx, z0, wall, trim) {
     const z = z0 + 10, DARK = 3356735, WHITE2 = 16053488;
@@ -2453,7 +3138,11 @@
   }
   for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
-    if (i === HOSPITAL.i && j === HOSPITAL.j) {
+    const eat = FOOD_PLACES.find((p) => p.city === "old" && p.i === i && p.j === j);
+    if (eat) {
+      buildFood(api, eat, nameTag, scene);
+      sideTrees(cx, cz);
+    } else if (i === HOSPITAL.i && j === HOSPITAL.j) {
       hospital(cx, cz - 28);
       sideTrees(cx, cz);
     } else if (i === STATION.i && j === STATION.j) {
@@ -2500,7 +3189,14 @@
   var B = CITY_B;
   for (let i = B.i0; i < B.i1; i++) for (let j = B.j0; j < B.j1; j++) {
     const cx = B.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK;
-    if (i === SHOP.i && j === SHOP.j) {
+    const eat = FOOD_PLACES.find((p) => p.city === "new" && p.i === i && p.j === j);
+    if (eat) {
+      buildFood(api, eat, nameTag, scene);
+      sideTrees(cx, cz);
+    } else if (i === BANK.i && j === BANK.j) {
+      buildBank(api, nameTag, scene);
+      sideTrees(cx, cz);
+    } else if (i === SHOP.i && j === SHOP.j) {
       building(api, nameTag, scene);
       sideTrees(cx, cz);
     } else if (i === TAXI.i && j === TAXI.j) {
@@ -2675,7 +3371,7 @@
   var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null, ride: 0, hp: 100, safe: 0, dead: 0 };
   var parked = [null, makeCar(14725434, -CURB, -60, 0), makeCar(15658734, 144, CURB, Math.PI / 2), makeCar(9318235, -144, -96 - CURB, Math.PI / 2), makeCar(3050327, CURB, -216, Math.PI)];
   parked.push(makeCar(2060210, 464 - CURB, 48, 0), makeCar(14277081, -240, 192 + CURB, Math.PI / 2));
-  var cabHomes = [-8, 0, 8].map((u) => ({ x: TAXI.x + u, z: 23, yaw: Math.PI }));
+  var cabHomes = [-8, 0, 8].map((u) => ({ x: TAXI.x + u, z: TAXI.z - 3, yaw: Math.PI }));
   var officeCabs = cabHomes.map((h) => ({ car: makeCar(YELLOW, h.x, h.z, h.yaw, "taxi"), home: h, left: 0 }));
   parked.push(...officeCabs.map((o) => o.car));
   if (window.CARS) {
@@ -2692,7 +3388,7 @@
     const COLORS = [10181046, 1482885, 13849600, 8359053, 2899536, 12597547, 14725434, 15528177, 2719929, 2600544];
     const used = /* @__PURE__ */ new Set();
     let k = 11;
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 32; i++) {
       let a, b;
       do {
         k = (k * 37 + 17) % 997;
@@ -2763,7 +3459,55 @@
   for (const c of sync.cars.values()) if (c.nid) c.fuel = 35 + c.nid * 37 % 65;
   var dealer = npcCount ? makeNPC(0) : person(2899536, 2236979);
   scene.add(dealer);
+  var teller = npcCount ? makeNPC(Math.min(1, npcCount - 1)) : person(2059098, 2236979);
+  scene.add(teller);
+  pose(teller, 0, 0);
+  var inbox = (name) => "desertcity.inbox." + name.toLowerCase();
+  var readBox = (name) => {
+    try {
+      return JSON.parse(localStorage.getItem(inbox(name))) || [];
+    } catch {
+      return [];
+    }
+  };
+  async function sendMoney2(to, n) {
+    if (enabled) return sendMoney(to, n);
+    if (to.toLowerCase() === user.name.toLowerCase()) return "به خودت نمی‌توانی انتقال بدهی";
+    try {
+      if (!JSON.parse(localStorage.getItem("desertcity.accounts"))?.["u:" + to.toLowerCase()]) return "بازیکنی با این اسم روی این دستگاه نیست";
+      localStorage.setItem(inbox(to), JSON.stringify([...readBox(to), [user.name, n]]));
+      return null;
+    } catch {
+      return "انتقال انجام نشد";
+    }
+  }
+  async function claimMoney2() {
+    if (enabled) return claimMoney();
+    const list = readBox(user.name);
+    try {
+      localStorage.removeItem(inbox(user.name));
+    } catch {
+    }
+    return list;
+  }
+  var bank = createBank({
+    scene,
+    teller,
+    nameTag,
+    player: () => P,
+    cash: () => M2.money,
+    addCash: (n) => {
+      M2.money += n;
+    },
+    jobs: () => M2.done,
+    ready: () => progress.ready,
+    say: (t) => say(t),
+    save: () => keepProgress(),
+    send: sendMoney2,
+    claim: claimMoney2
+  });
   var shop = createShop({
+    blocked: (x, z) => collide(x, z, 1, 0),
     specs: SPECS,
     scene,
     parked,
@@ -2774,16 +3518,50 @@
     dealer,
     nameTag,
     player: () => P,
-    money: () => M2.money,
+    money: () => M2.money + bank.balance,
     house: () => user?.house || 0,
     ready: () => progress.ready,
     pay: (n) => {
-      M2.money -= n;
+      const c = Math.min(n, M2.money);
+      M2.money -= c;
+      if (n > c) bank.charge(n - c);
     },
     say: (t) => say(t),
     save: () => keepProgress()
   });
   pose(dealer, 0, 0);
+  var food = createFood({
+    player: () => P,
+    money: () => M2.money + bank.balance,
+    ready: () => progress.ready,
+    say: (t) => say(t),
+    save: () => keepProgress(),
+    pay: (n) => {
+      const c = Math.min(n, M2.money);
+      M2.money -= c;
+      if (n > c) bank.charge(n - c);
+    }
+  });
+  var home = createInteriors({
+    openFridge: () => food.openFridge(),
+    THREE: THREE5,
+    scene,
+    mat,
+    doors: homes.map((h, n) => h && { x: h.x, z: h.z - HOME_PLOTS[n][3] * 7.85, f: HOME_PLOTS[n][3] }),
+    player: () => P,
+    me: () => user,
+    net: () => net,
+    say: (t) => say(t),
+    stars: () => police.state.stars,
+    move: (x, y, z, yaw) => {
+      P.x = x;
+      P.z = z;
+      P.y = y ?? groundH(x, z);
+      P.vy = 0;
+      P.yaw = yaw;
+      camYaw = yaw;
+    }
+  });
   var isHost = () => !net || !document.hidden && !players().some((o) => o.target[17] && o.target[6] < myId);
   var mine = (c) => c === P.car || inUse.has(c) || c.hold > performance.now() || pound.cars.some((p) => p.c === c);
   var hosting = true;
@@ -2806,13 +3584,13 @@
       c.remoteLock = { x: c.g.position.x, z: c.g.position.z, yaw: c.yaw };
       if (id2 === 0) c.remoteLock = HOME_SPOT;
       c.locked = true;
-      place(c, ...IMPOUND[k % IMPOUND.length], 0);
+      place2(c, ...IMPOUND[k % IMPOUND.length], 0);
     });
     for (const c of parked) if (c.remoteLock && !locks.has(c.nid)) {
       const b = c.remoteLock;
       c.remoteLock = null;
       c.locked = false;
-      place(c, b.x, b.z, b.yaw);
+      place2(c, b.x, b.z, b.yaw);
     }
   }
   function stepWorld(dt) {
@@ -2849,7 +3627,7 @@
       c.g.visible = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 220;
     }
   }
-  var SPOTS = [[0, 192], [-192, -48], [192, 48], [96, -144], [-288, 240], [288, -240], [0, -240], [-96, 96], [192, 240], [-240, 288], [24, 30], [-48, 0], [-288, -144], [464, 144], [560, -96], [656, 96], [752, 240], [848, -240], [520, 0]];
+  var SPOTS = [[0, 192], [-192, -48], [192, 48], [96, -144], [-288, 240], [288, -240], [0, -240], [-96, 96], [192, 240], [-240, 288], [24, 30], [-48, 0], [-288, -144], [-480, 384], [-384, -96], [-192, 480], [1040, 384], [944, -192], [464, 144], [560, -96], [656, 96], [752, 240], [848, -240], [520, 0]];
   var route2 = (ax, az, bx, bz) => ax < riverX(az) === bx < riverX(bz) ? Math.hypot(bx - ax, bz - az) : Math.hypot(Math.min(ax, bx) - BRIDGE.x0, ax < bx ? az : bz) + (BRIDGE.x1 - BRIDGE.x0) + Math.hypot(Math.max(ax, bx) - BRIDGE.x1, ax < bx ? bz : az);
   var marker = new THREE5.Group();
   var beam = new THREE5.Mesh(new THREE5.CylinderGeometry(2.2, 2.2, 40, 16, 1, true), new THREE5.MeshBasicMaterial({ color: 16765503, transparent: true, opacity: 0.35, side: THREE5.DoubleSide, depthWrite: false }));
@@ -2971,6 +3749,7 @@
   var myHome = null;
   var signs = /* @__PURE__ */ new Map();
   function addSign(name, house2) {
+    if (Number.isInteger(house2) && homes.length) home.owner(name, house2);
     if (signs.has(name) || !homes.length || !Number.isInteger(house2)) return;
     const h = homes[house2 % homes.length], sign = nameTag("خانه‌ی " + name);
     sign.material.depthTest = true;
@@ -3070,7 +3849,8 @@
       if (o.fare) scene.remove(o.fare);
       inUse.delete(o.car);
     },
-    message: say
+    message: say,
+    door: (m) => home.receive(m)
   };
   function moveOthers(dt) {
     inUse.clear();
@@ -3163,6 +3943,8 @@
     hp: Math.ceil(P.hp),
     fuel: Math.round(parked[0].fuel ?? 100),
     pound: Math.ceil(pound.left),
+    bank: bank.save(),
+    ...food.save(),
     cars: shop.save((c) => pound.cars.find((p) => p.c === c)?.back)
   });
   var num = (v, min, max, other) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : other;
@@ -3188,6 +3970,8 @@
       M2.carrying = !!s.carrying;
       M2.time = num(s.time, 0, 3600, 0);
     }
+    food.load(s);
+    bank.load(s.bank);
     shop.load(s.cars);
     const left = num(s.pound, 0, 3600, 0);
     if (left > 0) {
@@ -3388,8 +4172,8 @@
     } catch {
     }
   };
-  var fa2 = (n) => Math.round(n).toLocaleString("fa");
-  function place(c, x, z, yaw) {
+  var fa4 = (n) => Math.round(n).toLocaleString("fa");
+  function place2(c, x, z, yaw) {
     c.yaw = yaw;
     c.v = 0;
     c.g.position.set(x, 0, z);
@@ -3400,7 +4184,7 @@
     const [x, z] = IMPOUND[pound.cars.length % IMPOUND.length];
     c.locked = true;
     pound.cars.push({ c, back: back2 });
-    place(c, x, z, 0);
+    place2(c, x, z, 0);
   }
   function impound(car) {
     if (P.car) {
@@ -3423,7 +4207,7 @@
     if ((pound.left -= dt) > 0) return;
     for (const { c, back: back2 } of pound.cars) {
       c.locked = false;
-      if (!inUse.has(c)) place(c, back2.x, back2.z, back2.yaw);
+      if (!inUse.has(c)) place2(c, back2.x, back2.z, back2.yaw);
     }
     pound.cars = [];
     pound.left = 0;
@@ -3435,7 +4219,7 @@
   };
   function onFine() {
     payFine(200);
-    say(`پلیس جریمه‌ات کرد: ${fa2(200)} سکه. حالا می‌توانی بروی`);
+    say(`پلیس جریمه‌ات کرد: ${fa4(200)} سکه. حالا می‌توانی بروی`);
   }
   var onEscape = () => say("از دست پلیس در رفتی");
   function onArrest({ stars, fled, car }) {
@@ -3456,7 +4240,7 @@
     hero.visible = true;
     $("dead").className = "jail";
     $("dead").style.display = "flex";
-    $("dead").innerHTML = `بازداشت شدی<br>جریمه: ${fa2(fine)} سکه` + (fled && car ? "<br>ماشینت ۲ روز توقیف شد" : "");
+    $("dead").innerHTML = `بازداشت شدی<br>جریمه: ${fa4(fine)} سکه` + (fled && car ? "<br>ماشینت ۲ روز توقیف شد" : "");
   }
   function release_() {
     P.dead = 0;
@@ -3498,7 +4282,7 @@
     taxis.stop();
     beam.material.color.set(16765503);
     nextTarget();
-    say(`${why || "مأموریت تمام شد"} — ${fa2(count)} مسافر، ${fa2(earned)} سکه`);
+    say(`${why || "مأموریت تمام شد"} — ${fa4(count)} مسافر، ${fa4(earned)} سکه`);
   }
   function toggleJob() {
     if (paused || P.dead > 0) return;
@@ -3521,7 +4305,7 @@
     } else if (r) {
       M2.money += r;
       markJob();
-      say(`رسیدیم! کرایه: ${fa2(r)} سکه. مسافر بعدی منتظر است`);
+      say(`رسیدیم! کرایه: ${fa4(r)} سکه. مسافر بعدی منتظر است`);
     }
   }
   function returnCabs(dt) {
@@ -3534,7 +4318,7 @@
         continue;
       }
       if ((o.left += dt) > 60 && !near(o.home)) {
-        place(c, o.home.x, o.home.z, o.home.yaw);
+        place2(c, o.home.x, o.home.z, o.home.yaw);
         o.left = 0;
       }
     }
@@ -3591,7 +4375,7 @@
     }
   }
   function useCar() {
-    if (paused || shop.open || P.dead > 0 || police.state.pinned) return;
+    if (paused || shop.open || bank.open || food.open || P.dead > 0 || police.state.pinned) return;
     if (P.ride) {
       const o = driver(P.ride);
       if (o && o.target[5] > 4) return say("صبر کن راننده سرعت را کم کند");
@@ -3663,7 +4447,9 @@
       tx = J.x;
       ty = J.y;
     }
-    if (shop.open) tx = ty = 0;
+    if (shop.open || bank.open || food.open) tx = ty = 0;
+    bank.tick(dt);
+    food.tick(dt);
     const ease = 1 - Math.exp(-10 * dt);
     I.x += (tx - I.x) * ease;
     I.y += (ty - I.y) * ease;
@@ -3712,21 +4498,22 @@
       let moving = 0;
       const push = Math.min(1, Math.hypot(fwd, side));
       if (push > 0.08) {
-        const a = camYaw + Math.atan2(-side, fwd), sp = (keys.ShiftLeft || keys.ShiftRight ? 11 : 5.5) * push * dt;
+        const a = camYaw + Math.atan2(-side, fwd), sp = (food.energy <= 0 ? 3.8 : keys.ShiftLeft || keys.ShiftRight ? 11 : 5.5) * (home.inside ? 0.6 : 1) * push * dt;
         const x = P.x + Math.sin(a) * sp, z = P.z + Math.cos(a) * sp;
-        if (!collide(x, P.z, 0.45, P.y)) P.x = x;
-        if (!collide(P.x, z, 0.45, P.y)) P.z = z;
+        const stop = (a2, b) => home.inside ? home.blocked(a2, b) : collide(a2, b, 0.45, P.y);
+        if (!stop(x, P.z)) P.x = x;
+        if (!stop(P.x, z)) P.z = z;
         P.yaw += Math.atan2(Math.sin(a - P.yaw), Math.cos(a - P.yaw)) * Math.min(1, dt * 12);
         if (idle > 0.6) camYaw -= side * 1.6 * dt;
         moving = sp / dt;
       }
-      const ground = groundH(P.x, P.z);
+      const ground = home.inside ? home.floor : groundH(P.x, P.z);
       let floor = ground;
       if (Math.abs(P.x - FOOT.x) < FOOT.half && Math.abs(P.z) < FOOT.end && P.y >= footH(P.z) - 0.7) floor = Math.max(floor, footH(P.z));
       for (const c of colliders) if (P.x > c.x0 - 0.45 && P.x < c.x1 + 0.45 && P.z > c.z0 - 0.45 && P.z < c.z1 + 0.45 && P.y >= c.h) floor = Math.max(floor, c.h);
       const grounded = P.y <= floor + 0.4 && P.vy <= 0;
       if (grounded) P.y = floor;
-      if (keys.Space && grounded && !held && !shop.open) P.vy = 8;
+      if (keys.Space && grounded && !held && !shop.open && !bank.open && !food.open) P.vy = 8;
       P.vy -= 22 * dt;
       P.y += P.vy * dt;
       if (P.y < floor) {
@@ -3784,18 +4571,24 @@
     if (msgTimer > 0 && (msgTimer -= dt) <= 0) $("msg").style.opacity = 0;
   }
   var sky = new THREE5.Color();
-  var DAY = new THREE5.Color(9422830);
+  var DAY2 = new THREE5.Color(9422830);
   var DUSK = new THREE5.Color(15241818);
   var NIGHT = new THREE5.Color(1317944);
   var clockT = 0.1;
   function view(dt) {
     clockT = (Date.now() / 24e4 + 0.1) % 1;
     const e = Math.cos((clockT - 0.15) * Math.PI * 2), day = THREE5.MathUtils.clamp(e * 1.5 + 0.5, 0, 1);
-    sky.copy(NIGHT).lerp(DAY, day).lerp(DUSK, Math.max(0, 1 - Math.abs(e + 0.1) * 2.5) * 0.8);
+    sky.copy(NIGHT).lerp(DAY2, day).lerp(DUSK, Math.max(0, 1 - Math.abs(e + 0.1) * 2.5) * 0.8);
     scene.background.copy(sky);
     scene.fog.color.copy(sky);
     hemi.intensity = 0.7 + day * 0.9;
     sun.intensity = 0.2 + day * 1.6;
+    $("map").style.display = home.inside ? "none" : "";
+    if (home.inside) {
+      hemi.intensity = 1.7;
+      camera.position.set(P.x - Math.sin(camYaw) * 3.2, P.y + 7, P.z - Math.cos(camYaw) * 3.2);
+      return camera.lookAt(P.x, P.y + 0.8, P.z);
+    }
     const ty = P.y + (P.car ? 2 : 1.6), cp = Math.cos(camPitch);
     let d = camDist + (P.car ? 2 : 0);
     for (let s = 1.5; s <= d; s += 0.5) {
@@ -3814,6 +4607,9 @@
   var touch = matchMedia("(pointer:coarse)").matches;
   function hud() {
     shop.hud(paused);
+    bank.hud(paused);
+    home.hud(paused);
+    food.hud(paused);
     const near = P.car || P.ride || players().some((o) => o.car && Math.hypot(o.car.g.position.x - P.x, o.car.g.position.z - P.z) < 4.5) || parked.concat(traffic).some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 4.5);
     $("car").style.display = near && !paused ? "block" : "none";
     const label = (P.car || P.ride ? "پیاده شو" : "سوار شو") + (touch ? "" : " (F)");
@@ -3832,23 +4628,23 @@
       const t = jobLabel + (touch ? "" : " (G)");
       if ($("job").textContent !== t) $("job").textContent = t;
     }
-    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa2(J2.earned)}` : M2.carrying ? `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه` : `برداشتن بسته: ${dist} متر`;
+    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa4(J2.earned)}` : M2.carrying ? `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه` : `برداشتن بسته: ${dist} متر`;
     const S = police.state;
     $("stars").style.display = S.stars ? "block" : "none";
     $("stars").textContent = "★".repeat(S.stars) + "☆".repeat(MAX_STARS - S.stars);
     $("stars").style.opacity = S.lost > 0 && Math.floor(performance.now() / 300) % 2 ? 0.35 : 1;
-    $("law").textContent = !S.stars ? "" : S.lost > 2 ? `پلیس گمت کرده: ${fa2(Math.ceil(police.LOSE_AFTER - S.lost))} ثانیه` : S.fled ? "تحت تعقیب!" : (S.stars === 1 ? "بزن کنار و صبر کن: " : "تسلیم شو: ") + fa2(Math.ceil(S.grace));
+    $("law").textContent = !S.stars ? "" : S.lost > 2 ? `پلیس گمت کرده: ${fa4(Math.ceil(police.LOSE_AFTER - S.lost))} ثانیه` : S.fled ? "تحت تعقیب!" : (S.stars === 1 ? "بزن کنار و صبر کن: " : "تسلیم شو: ") + fa4(Math.ceil(S.grace));
     const left = Math.ceil(pound.left);
-    $("pound").textContent = left > 0 ? `توقیف ماشین: ${fa2(Math.ceil(left / DAY_LEN))} روز (${fa2(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])})` : "";
+    $("pound").textContent = left > 0 ? `توقیف ماشین: ${fa4(Math.ceil(left / DAY_LEN))} روز (${fa4(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])})` : "";
     const inside = P.car || (P.ride ? driver(P.ride)?.car : null);
     $("fuelRow").style.display = inside ? "block" : "none";
     if (inside) {
       const f = Math.ceil(inside.fuel);
-      $("fuelText").textContent = fa2(f) + "٪";
+      $("fuelText").textContent = fa4(f) + "٪";
       $("fuel").style.width = f + "%";
       $("fuel").style.background = f > 40 ? "#ffb020" : f > 15 ? "#ff7a1a" : "#ff3b30";
     }
-    $("carName").textContent = !inside?.spec ? "" : `${inside.spec.name} — ${fa2(seated(P.ride || myId))} از ${fa2(inside.spec.seats)} نفر` + (P.car ? ` — حداکثر ${fa2(inside.spec.boost * 3.6)}` : "");
+    $("carName").textContent = !inside?.spec ? "" : `${inside.spec.name} — ${fa4(seated(P.ride || myId))} از ${fa4(inside.spec.seats)} نفر` + (P.car ? ` — حداکثر ${fa4(inside.spec.boost * 3.6)}` : "");
     $("speed").textContent = P.car ? Math.round(Math.abs(P.car.v) * 3.6).toLocaleString("fa") + " km/h" : "";
     map.save();
     map.clearRect(0, 0, 160, 160);
@@ -3897,8 +4693,15 @@
     map.fillRect(STATION.x - 6, STATION.z + 7, 12, 12);
     map.fillStyle = "#ff5a36";
     for (const p of pumps) map.fillRect(p.x - 7, p.z - 7, 14, 14);
+    for (const p of FOOD_PLACES) {
+      map.fillStyle = p.kind === "market" ? "#ff6fa5" : "#ff9d2e";
+      map.fillRect(p.x - 9, p.z - 9, 18, 18);
+    }
+    map.fillStyle = "#1fbf8f";
+    map.fillRect(BANK.x - 9, BANK.z - 9, 18, 18);
+    for (const [x, z] of ATMS) map.fillRect(x - 4, z - 4, 8, 8);
     map.fillStyle = "#b06ae0";
-    map.fillRect(SHOP.x - 9, -42, 18, 18);
+    map.fillRect(SHOP.x - 9, SHOP.z - 8, 18, 18);
     map.fillStyle = "#f6c21c";
     map.fillRect(TAXI.x - 8, TAXI.z + 2, 16, 16);
     const blink = Math.floor(performance.now() / 250) % 2 ? "#ff3b30" : "#3b7bff";
@@ -3933,7 +4736,7 @@
     showLights();
     renderer.render(scene, camera);
   });
-  window.__game = { keepProgress, police, pound, traffic, damage, get net() {
+  window.__game = { food, keepProgress, police, pound, traffic, damage, get net() {
     return net;
   }, people: life.people, camera, scene, get hero() {
     return hero;
