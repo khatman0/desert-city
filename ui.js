@@ -51,7 +51,7 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 </style>`);
 document.body.insertAdjacentHTML("afterbegin", `
 <canvas id="map" width="160" height="160"></canvas><div id="speed"></div><div id="carName"></div>
-<div class="panel" id="stats">سکه: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span><div id="stars"></div><div id="law"></div><div id="pound"></div><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div><div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div></div>
+<div class="panel" id="stats">پول نقد: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span><div id="stars"></div><div id="law"></div><div id="pound"></div><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div><div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div></div>
 <button id="pause">توقف</button><button id="car"></button><button id="job"></button><div id="msg"></div>
 <div id="stick"><div id="knob"></div></div>
 <div class="touch" id="act"><button data-k="Space">پرش</button><button data-k="ShiftLeft">دویدن</button></div>
