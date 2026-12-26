@@ -112,36 +112,36 @@
       const a = (i / (W - 1) - 0.5) * Math.PI * 2, y = (1 - j / (Hh - 1)) * H, A = Math.abs(a);
       const x = point(a, y)[0], X2 = Math.abs(x), face = 1 - sm(1.35, 1.6, A);
       let c = SKIN.slice();
-      const mix = (col, t2) => {
+      const mix2 = (col, t2) => {
         if (t2 > 0) c = c.map((v, k) => v + (col[k] - v) * Math.min(1, t2));
       };
-      mix([196, 128, 100], 0.35 * g2(X2 - 0.05, y - 0.115, 0.022, 0.022) * face);
-      mix([170, 115, 90], 0.45 * g2(X2 - 0.036, y - 0.167, 0.022, 0.012) * face);
+      mix2([196, 128, 100], 0.35 * g2(X2 - 0.05, y - 0.115, 0.022, 0.022) * face);
+      mix2([170, 115, 90], 0.45 * g2(X2 - 0.036, y - 0.167, 0.022, 0.012) * face);
       const top = 0.068 + 0.075 * sm(0.55, 1.35, A) + 0.045 * sm(1.3, 1.55, A);
       const beard = (1 - sm(top - 0.012, top + 6e-3, y)) * (1 - sm(1.55, 1.7, A));
       const tash = g2(X2 - 0.014, y - 0.089, 0.02, 65e-4) * face;
       const grain = 0.82 + rnd2() * 0.3;
-      mix(BEARD, beard * 0.82 * grain);
-      mix(BEARD, tash * 0.9 * grain);
+      mix2(BEARD, beard * 0.82 * grain);
+      mix2(BEARD, tash * 0.9 * grain);
       const lip = 1 - sm(0.7, 1.15, Math.hypot(x / 0.027, (y - 0.072) / 95e-4));
-      mix(LIP, lip * face);
-      mix([95, 52, 45], (1 - sm(0.6, 1.4, Math.abs(y - 0.0725 + 2 * x * x) / 16e-4)) * (1 - sm(0.022, 0.029, X2)) * face);
+      mix2(LIP, lip * face);
+      mix2([95, 52, 45], (1 - sm(0.6, 1.4, Math.abs(y - 0.0725 + 2 * x * x) / 16e-4)) * (1 - sm(0.022, 0.029, X2)) * face);
       if (face > 0.5) {
-        mix([120, 75, 58], 0.7 * g2(X2 - 9e-3, y - 0.104, 4e-3, 3e-3));
+        mix2([120, 75, 58], 0.7 * g2(X2 - 9e-3, y - 0.104, 4e-3, 3e-3));
         const ex = X2 - 0.036, ey = y - 0.162;
         const eye = Math.hypot(ex / 0.017, ey / (72e-4 - 1e-3 * Math.sign(ey)));
-        mix([232, 226, 220], 1 - sm(0.85, 1.05, eye));
+        mix2([232, 226, 220], 1 - sm(0.85, 1.05, eye));
         if (eye < 1) {
           const r = Math.hypot(ex + 1e-3, ey);
-          mix([70, 42, 28], 1 - sm(58e-4, 72e-4, r));
-          mix([15, 10, 8], 1 - sm(26e-4, 35e-4, r));
+          mix2([70, 42, 28], 1 - sm(58e-4, 72e-4, r));
+          mix2([15, 10, 8], 1 - sm(26e-4, 35e-4, r));
         }
         if (Math.hypot(ex + 3e-3, ey - 25e-4) < 17e-4) c = [250, 250, 250];
-        mix([55, 32, 24], (1 - sm(0.6, 1.6, Math.abs(eye - 1.05) / 0.12)) * (ey > 0 ? 1 : 0.3));
+        mix2([55, 32, 24], (1 - sm(0.6, 1.6, Math.abs(eye - 1.05) / 0.12)) * (ey > 0 ? 1 : 0.3));
         const brow = 0.188 + 7e-3 * Math.sin(sm(0.012, 0.064, X2) * 2.6) - 4e-3 * sm(0.045, 0.064, X2);
-        mix(HAIR, (1 - sm(0.6, 1.3, Math.abs(y - brow) / 52e-4)) * sm(0.01, 0.018, X2) * (1 - sm(0.056, 0.066, X2)));
+        mix2(HAIR, (1 - sm(0.6, 1.3, Math.abs(y - brow) / 52e-4)) * sm(0.01, 0.018, X2) * (1 - sm(0.056, 0.066, X2)));
       }
-      mix(HAIR, sm(-4e-3, 4e-3, y - hairline(A)));
+      mix2(HAIR, sm(-4e-3, 4e-3, y - hairline(A)));
       const o = (j * W + i) * 4;
       img.data.set([c[0], c[1], c[2], 255], o);
     }
@@ -2998,6 +2998,176 @@
     };
   }
 
+  // jobs.js
+  var JOBS = {
+    post: ["پست‌چی", "از اداره‌ی پست بسته بردار و سر وقت برسان"],
+    police: ["پلیس", "به گزارش‌های ستون زرد برس و ۴ ثانیه آنجا بمان"],
+    taxi: ["راننده تاکسی", "تاکسی بردار و با «دریافت مأموریت» مسافر ببر"],
+    banker: ["بانک‌دار", "در بانک کار مشتری‌ها را درست حساب کن"],
+    fruit: ["میوه‌فروش", "کنار بساط میوه قیمت را درست حساب کن"],
+    farmer: ["کشاورز", "در مزرعه بکار، آب بده و برداشت کن"],
+    chef: ["رستوران‌دار", "در رستوران غذا را به ترتیب درست بپز"],
+    market: ["سوپرمارکتی", "در سوپرمارکت سفارش مشتری را جمع کن"]
+  };
+  var PAY = { police: 4e5, banker: 35e4, fruit: 3e5, farmer: 7e5, chef: 45e4, market: 35e4 };
+  var PERIOD = 300;
+  var NEED = 2;
+  var MISS = 5e5;
+  var MISTAKE = 1e5;
+  var BAN = 240;
+  var DISHES = { "کباب کوبیده": ["گوشت", "پیاز", "سیخ", "منقل"], "قورمه‌سبزی": ["پیاز", "گوشت", "سبزی", "لوبیا"], "املت": ["روغن", "گوجه", "تخم‌مرغ", "نمک"] };
+  var GOODS = ["نان", "شیر", "پنیر", "خرما", "چای", "آب", "موز", "آدامس"];
+  var rand2 = (n) => Math.floor(Math.random() * n);
+  var mix = (a) => [...a].sort(() => Math.random() - 0.5);
+  var fa3 = (n) => n.toLocaleString("fa");
+  function createJobs({ places, player, earn, fine, say: say2, save }) {
+    let id2 = null, left = PERIOD, count = 0, warn = 0, ban = 0, rest = 0, stay = 0, grow = 0, stage = 0, open = false;
+    document.head.insertAdjacentHTML("beforeend", `<style>#workBtn{display:none;position:fixed;bottom:262px;right:12px;font-size:18px;padding:12px 22px;background:#1f5f8b}
+#work{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
+#workBox{width:min(400px,92vw);max-height:92%;overflow:auto;background:#1f2a26;border-radius:14px;padding:12px;text-align:center}
+#workList button{margin:4px}@media (max-height:480px){#workBtn{bottom:140px;right:150px}}</style>`);
+    document.body.insertAdjacentHTML("beforeend", '<button id="workBtn">شروع کار</button><div id="work"><div id="workBox"><p id="workText"></p><div id="workList"></div><button id="workClose">بستن</button></div></div>');
+    const el = (i) => document.getElementById(i);
+    const close = () => {
+      open = false;
+      el("work").style.display = "none";
+    };
+    el("workClose").onclick = close;
+    const show = (text, buttons = []) => {
+      open = true;
+      el("work").style.display = "flex";
+      el("workText").textContent = text;
+      el("workList").replaceChildren(...buttons.map(([t, f]) => Object.assign(document.createElement("button"), { textContent: t, onclick: f })));
+    };
+    const done = (pay = PAY[id2]) => {
+      count++;
+      rest = 8;
+      if (pay) earn(pay * WAGE);
+      say2(pay ? `کار انجام شد! ${toman(pay * WAGE)}` : "مسافر رسید");
+      close();
+      save();
+    };
+    const wrong = () => {
+      rest = 8;
+      fine(MISTAKE);
+      say2(`اشتباه بود! ${toman(MISTAKE)} خسارت دادی`);
+      close();
+      save();
+    };
+    const ask = (text, answer, step) => show(text, mix([answer, answer + step, answer - step]).map((v) => [toman(v), () => v === answer ? done() : wrong()]));
+    function collect(title, need, all, ordered, end) {
+      const got = [];
+      const draw = () => show(`${title}: ${need.join(ordered ? " ← " : "، ")}
+انتخاب‌شده: ${got.join("، ") || "—"}`, all.filter((g) => !got.includes(g)).map((g) => [g, () => {
+        if (ordered ? need[got.length] !== g : !need.includes(g)) return wrong();
+        got.push(g);
+        got.length === need.length ? end() : draw();
+      }]));
+      draw();
+    }
+    function work() {
+      if (ban > 0) return say2(`تعلیق هستی: ${fa3(Math.ceil(ban))} ثانیه`);
+      if (rest > 0) return say2("مشتری بعدی هنوز نرسیده");
+      if (id2 === "banker") {
+        const n = (1 + rand2(9)) * 1e5, b = n + (1 + rand2(20)) * 1e5;
+        ask(`موجودی مشتری ${toman(b)} است و ${toman(n)} برداشت می‌کند. چقدر می‌ماند؟`, b - n, 1e5);
+      }
+      if (id2 === "fruit") {
+        const k = 2 + rand2(5), [name, price] = [["سیب", 6e4], ["موز", 11e4], ["انار", 9e4], ["پرتقال", 7e4]][rand2(4)];
+        ask(`مشتری ${fa3(k)} کیلو ${name} می‌خواهد، کیلویی ${toman(price)}. جمعش؟`, k * price, price);
+      }
+      if (id2 === "market") collect("سفارش مشتری", mix(GOODS).slice(0, 4), GOODS, false, () => done());
+      if (id2 === "chef") {
+        const dish = Object.keys(DISHES)[rand2(3)], steps = DISHES[dish];
+        collect(`بپز «${dish}»`, steps, mix([...new Set(Object.values(DISHES).flat())]), true, () => {
+          show("در حال پختن...");
+          setTimeout(() => open && show(`${dish} آماده است`, [["سرو کن", () => done()]]), 5e3);
+        });
+      }
+      if (id2 === "farmer") {
+        if (stage === 0) show("زمین آماده است", [["بذر بکار", () => {
+          stage = 1;
+          work();
+        }]]);
+        else if (stage === 1) show("بذرها آب می‌خواهند", [["آب بده", () => {
+          stage = 2;
+          grow = 30;
+          close();
+          say2("۳۰ ثانیه تا رسیدن محصول");
+        }]]);
+        else if (grow > 0) say2(`هنوز نرسیده: ${fa3(Math.ceil(grow))} ثانیه`);
+        else show("محصول رسیده!", [["برداشت", () => {
+          stage = 0;
+          done();
+        }]]);
+      }
+    }
+    el("workBtn").onclick = work;
+    const nearest = () => {
+      const p = player();
+      return (places[id2] || []).reduce((a, q2) => !a || Math.hypot(q2.x - p.x, q2.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? q2 : a, null);
+    };
+    const near = () => {
+      const p = player(), q2 = nearest();
+      return !p.car && !p.ride && q2 && Math.hypot(p.x - q2.x, p.z - q2.z) < 3.5;
+    };
+    return {
+      get id() {
+        return id2;
+      },
+      set id(v) {
+        id2 = v;
+      },
+      get open() {
+        return open;
+      },
+      get banned() {
+        return ban > 0;
+      },
+      done,
+      nearest,
+      // برمی‌گرداند true اگر گزارش پلیس رسیدگی شد
+      tick(dt, marker2) {
+        rest -= dt;
+        grow -= dt;
+        if (ban > 0) ban -= dt;
+        else if ((left -= dt) <= 0) {
+          if (count < NEED) {
+            fine(MISS);
+            warn++;
+            if (warn >= 3) {
+              warn = 0;
+              ban = BAN;
+              say2("سه اخطار! از کار تعلیق شدی");
+            } else say2(`کم‌کاری! جریمه ${toman(MISS)} — اخطار ${fa3(warn)} از ۳`);
+          }
+          left = PERIOD;
+          count = 0;
+          save();
+        }
+        if (id2 !== "police" || ban > 0) return false;
+        const p = player();
+        stay = Math.hypot(p.x - marker2.x, p.z - marker2.z) < 5 ? stay + dt : 0;
+        if (stay < 4) return false;
+        stay = 0;
+        done();
+        return true;
+      },
+      hud(paused2) {
+        el("workBtn").style.display = !paused2 && !open && id2 !== "police" && id2 !== "taxi" && id2 !== "post" && near() ? "block" : "none";
+        if (paused2 && open) close();
+      },
+      status: () => !id2 ? "" : ban > 0 ? `${JOBS[id2][0]} — تعلیق: ${fa3(Math.ceil(ban))} ثانیه` : `${JOBS[id2][0]} — کار: ${fa3(Math.min(count, NEED))} از ${fa3(NEED)} تا ${fa3(Math.ceil(left))} ثانیه — اخطار: ${fa3(warn)}`,
+      save: () => ({ left: Math.ceil(left), count, warn, ban: Math.ceil(Math.max(0, ban)) }),
+      load(s = {}) {
+        if (Number.isFinite(s.left)) left = s.left;
+        count = s.count || 0;
+        warn = s.warn || 0;
+        ban = s.ban || 0;
+      }
+    };
+  }
+
   // bank.js
   var BANK = { i: 3, j: 1, x: 800, z: 158 };
   var ATMS = [
@@ -3019,7 +3189,7 @@
   var SAVE_MAX = 5e7;
   var PER_JOB = 2e7;
   var LOAN_MAX = 2e9;
-  var fa3 = (n) => Math.floor(n).toLocaleString("fa");
+  var fa4 = (n) => Math.floor(n).toLocaleString("fa");
   var digits = (t) => Number(t.replace(/[۰-۹٠-٩]/g, (d) => d.charCodeAt(0) & 15).replace(/[,٬\s]/g, ""));
   function buildBank(api2, nameTag2, scene2) {
     const dz = BANK.z + 130;
@@ -3055,7 +3225,7 @@
       sign("خودپرداز", ax, 2.35, az, 1.4);
     }
   }
-  function createBank({ scene: scene2, teller: teller2, nameTag: nameTag2, player, cash, addCash, jobs, ready, say: say2, save, send, claim: claim2 }) {
+  function createBank({ scene: scene2, teller: teller2, nameTag: nameTag2, player, cash, addCash, jobs: jobs2, ready, say: say2, save, send, claim: claim2 }) {
     let B2 = { bal: 0, sav: 0, debt: 0, t: 0, log: [] }, open = null, busy2 = false;
     teller2.position.set(BANK.x, 0, BANK.z - 3.2);
     const tag2 = nameTag2("کارمند بانک");
@@ -3078,11 +3248,11 @@
 <input id="bankSum" inputmode="numeric" placeholder="مبلغ (تومان)"><div id="bankNote"></div>
 <h3>کارت و پول نقد</h3><button data-op="in">واریز نقد</button><button data-op="out">برداشت</button>
 <div class="branch"><h3>پس‌انداز (سود روزانه ${(SAVE_RATE * 100).toLocaleString("fa")}٪، تا ${toman(SAVE_MAX)}، فقط وقتی وام نداری)</h3><button data-op="toSav">از کارت به پس‌انداز</button><button data-op="fromSav">از پس‌انداز به کارت</button>
-<h3>وام (کارمزد ${fa3(FEE * 100)}٪، هر روز ${fa3(10)}٪ بدهی از کارت کم می‌شود)</h3><div id="loanInfo"></div><button data-op="loan">گرفتن وام</button><button data-op="repay">پرداخت بدهی</button></div>
+<h3>وام (کارمزد ${fa4(FEE * 100)}٪، هر روز ${fa4(10)}٪ بدهی از کارت کم می‌شود)</h3><div id="loanInfo"></div><button data-op="loan">گرفتن وام</button><button data-op="repay">پرداخت بدهی</button></div>
 <h3>انتقال به بازیکن دیگر</h3><input id="bankTo" maxlength="16" placeholder="اسم کاربری گیرنده"><button data-op="send">انتقال</button>
 <h3>گردش حساب</h3><div id="bankLog"></div><button id="bankClose">بستن</button></div></div>`);
     const el = (id2) => document.getElementById(id2);
-    const limit = () => Math.min(LOAN_MAX, jobs() * PER_JOB);
+    const limit = () => Math.min(LOAN_MAX, jobs2() * PER_JOB);
     function draw() {
       el("bankTitle").textContent = open === "atm" ? "خودپرداز" : "بانک کویر";
       el("bankInfo").textContent = `نقد: ${toman(cash())} — کارت: ${toman(B2.bal)}` + (open === "atm" ? "" : ` — پس‌انداز: ${toman(B2.sav)}`);
@@ -3572,11 +3742,33 @@
     disc(30, 7314261, cx, 0.02, cz);
     for (let t = 0; t < trees; t++) tree(cx + (rnd() - 0.5) * 52, cz + (rnd() - 0.5) * 52);
   }
+  var POST = { i: 2, j: 0, x: 240, z: 62 };
+  function postOffice() {
+    const x = POST.x, z = POST.z, Y2 = 15909424, B2 = 2051724;
+    box2(22, 0.06, 16, 14278112, x, 0.06, z);
+    for (const [u, dz, w, d] of [[0, -8, 22, 0.5], [-11, 0, 0.5, 16], [11, 0, 0.5, 16]]) {
+      box2(w, 4, d, Y2, x + u, 2, z + dz);
+      solid(x + u, z + dz, w, d, 4);
+    }
+    box2(5, 1.05, 1, B2, x, 0.53, z - 2);
+    solid(x, z - 2, 5, 1, 1.15);
+    for (const u of [-7, -5, 6]) box2(1.2, 0.9, 1.2, 10252624, x + u, 0.45, z - 5);
+    for (const u of [-11, 11]) box2(0.5, 4.6, 0.5, B2, x + u, 2.3, z + 8);
+    box2(22.5, 0.8, 0.5, B2, x, 4.6, z + 8);
+    const sign = nameTag("اداره‌ی پست");
+    sign.material.depthTest = true;
+    sign.scale.multiplyScalar(5);
+    sign.position.set(x, 6, z + 8);
+    scene.add(sign);
+  }
   for (let i = CITY_A.i0; i < CITY_A.i1; i++) for (let j = CITY_A.j0; j < CITY_A.j1; j++) {
     const cx = (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, s = BLOCK - ROAD;
     const eat = FOOD_PLACES.find((p) => p.city === "old" && p.i === i && p.j === j);
     if (eat) {
       buildFood(api, eat, nameTag, scene);
+      sideTrees(cx, cz);
+    } else if (i === POST.i && j === POST.j) {
+      postOffice();
       sideTrees(cx, cz);
     } else if (i === HOSPITAL.i && j === HOSPITAL.j) {
       hospital(cx, cz - 28);
@@ -3662,6 +3854,9 @@
     for (const k of [-1, 1]) box2(0.1, 2.3, 0.1, 3816e3, x, 1.15, z + k * 1.25);
     box2(1.8, 0.12, 3, 12597547, x - 0.2, 2.32, z);
   }
+  var FARM = { x: -496, z: 48 };
+  box2(10, 0.1, 14, 7031340, FARM.x, 0.05, FARM.z);
+  for (let a = -4; a <= 4; a += 2) for (let b = -6; b <= 6; b += 1.5) box2(0.35, 0.5, 0.35, 6268986, FARM.x + a, 0.3, FARM.z + b);
   box2(5, 1.4, 0.5, 12157018, -72, 0.7, 106.8);
   for (let k = 0; k < 6; k++) box2(0.8, 0.3, 0.45, 10838333, -75.5 + k % 3 * 0.85, 0.15 + Math.floor(k / 3) * 0.32, 104.2);
   var KEEP = -350;
@@ -4066,6 +4261,30 @@
   }
   var SPOTS = [[0, 192], [-192, -48], [192, 48], [96, -144], [-288, 240], [288, -240], [0, -240], [-96, 96], [192, 240], [-240, 288], [24, 30], [-48, 0], [-288, -144], [-480, 384], [-384, -96], [-192, 480], [1040, 384], [944, -192], [464, 144], [560, -96], [656, 96], [752, 240], [848, -240], [520, 0]];
   var route2 = (ax, az, bx, bz) => ax < riverX(az) === bx < riverX(bz) ? Math.hypot(bx - ax, bz - az) : Math.hypot(Math.min(ax, bx) - BRIDGE.x0, ax < bx ? az : bz) + (BRIDGE.x1 - BRIDGE.x0) + Math.hypot(Math.max(ax, bx) - BRIDGE.x1, ax < bx ? bz : az);
+  var spend = (n) => {
+    const c = Math.min(n, M2.money);
+    M2.money -= c;
+    if (n > c) bank.charge(Math.min(n - c, bank.balance));
+  };
+  var jobs = createJobs({
+    player: () => P,
+    say: (t) => say(t),
+    save: () => keepProgress(),
+    fine: spend,
+    earn: (n) => {
+      M2.money += n;
+      M2.done++;
+    },
+    places: {
+      post: [POST],
+      banker: [BANK],
+      fruit: [{ x: 83.5, z: 52 }, { x: 472.7, z: 52 }],
+      farmer: [FARM],
+      taxi: [TAXI],
+      chef: FOOD_PLACES.filter((f) => f.kind === "restaurant"),
+      market: FOOD_PLACES.filter((f) => f.kind === "market")
+    }
+  });
   var marker = new THREE5.Group();
   var beam = new THREE5.Mesh(new THREE5.CylinderGeometry(2.2, 2.2, 40, 16, 1, true), new THREE5.MeshBasicMaterial({ color: 16765503, transparent: true, opacity: 0.35, side: THREE5.DoubleSide, depthWrite: false }));
   beam.position.y = 20;
@@ -4201,7 +4420,7 @@
   }
   var screen = (id2) => {
     $("intro").style.display = id2 === "intro" ? "contents" : "none";
-    for (const k of ["account", "select"]) $(k).style.display = id2 === k ? "flex" : "none";
+    for (const k of ["account", "jobs", "select"]) $(k).style.display = id2 === k ? "flex" : "none";
   };
   var showAccount = () => {
     $("who").textContent = user ? "وارد شده‌ای: " + user.name : "";
@@ -4367,12 +4586,14 @@
     started = true;
     paused = true;
     togglePause();
-    say("برو به ستون نور زرد و بسته را بردار");
+    say(`شغل تو: ${JOBS[jobs.id][0]}. ${JOBS[jobs.id][1]}`);
     restore();
   }
   var progress = { ready: false, last: "", busy: false };
   var snapshot = () => ({
     v: 2,
+    job: jobs.id,
+    work: jobs.save(),
     money: M2.money,
     done: M2.done,
     carrying: M2.carrying,
@@ -4412,9 +4633,10 @@
     if (SPOTS[s.spot]) {
       M2.spot = s.spot;
       marker.position.set(SPOTS[M2.spot][0], groundH(...SPOTS[M2.spot]), SPOTS[M2.spot][1]);
-      M2.carrying = !!s.carrying;
+      M2.carrying = !!s.carrying && s.job === "post";
       M2.time = num(s.time, 0, 3600, 0);
     }
+    jobs.load(s.work);
     food.load(s);
     bank.load(s.bank);
     shop.load(s.cars);
@@ -4442,7 +4664,32 @@
     if (document.hidden) keepProgress();
   });
   var refreshCards;
-  function enter() {
+  function chooseJob(data) {
+    screen("jobs");
+    let picked = null;
+    const buttons = Object.entries(JOBS).map(([key, [name, about]]) => Object.assign(document.createElement("button"), { textContent: name, onclick: () => {
+      picked = key;
+      $("jobAbout").textContent = `${name}: ${about}. هر ۵ دقیقه حداقل ۲ کار، وگرنه جریمه.`;
+      $("jobGo").disabled = false;
+    } }));
+    $("jobList").replaceChildren(...buttons);
+    $("jobGo").disabled = true;
+    $("jobGo").onclick = async () => {
+      $("jobGo").disabled = true;
+      const ok = await saveState2(user.name, { ...data || { v: 2, money: 2e6, hp: 100 }, job: picked });
+      if (!ok) {
+        $("jobAbout").textContent = "ذخیره نشد؛ دوباره بزن";
+        $("jobGo").disabled = false;
+        return;
+      }
+      enter();
+    };
+  }
+  async function enter() {
+    const r = await loadState2(user.name);
+    if (r.error) return void ($("err").textContent = "اطلاعات حساب خوانده نشد؛ دوباره امتحان کن");
+    if (!JOBS[r.data?.job]) return chooseJob(r.data);
+    jobs.id = r.data.job;
     const saved = CHARACTERS.find((c) => c.id === user.character);
     if (saved) return play(saved);
     refreshCards();
@@ -4632,7 +4879,7 @@
     } catch {
     }
   };
-  var fa4 = (n) => Math.round(n).toLocaleString("fa");
+  var fa5 = (n) => Math.round(n).toLocaleString("fa");
   function place2(c, x, z, yaw) {
     c.yaw = yaw;
     c.v = 0;
@@ -4742,12 +4989,14 @@
     taxis.stop();
     beam.material.color.set(16765503);
     nextTarget();
-    say(`${why || "مأموریت تمام شد"} — ${fa4(count)} مسافر، ${toman(earned * WAGE)}`);
+    say(`${why || "مأموریت تمام شد"} — ${fa5(count)} مسافر، ${toman(earned * WAGE)}`);
   }
   function toggleJob() {
     if (paused || P.dead > 0) return;
     if (taxis.job.on) return endShift();
     if (P.car?.kind !== "taxi") return;
+    if (jobs.id !== "taxi") return say("شغل تو راننده تاکسی نیست");
+    if (jobs.banned) return say("از کار تعلیق هستی");
     if (M2.carrying) return say("اول بسته را تحویل بده");
     if (police.state.stars) return say("تا پلیس دنبالت است مأموریت نمی‌دهند");
     if (!taxis.start(P)) return say("فعلاً مسافری نیست");
@@ -4764,6 +5013,8 @@
       say("مسافر سوار شد. او را به ستون سبز برسان");
     } else if (r) {
       M2.money += r * WAGE;
+      jobs.done(0);
+      M2.done++;
       markJob();
       say(`رسیدیم! کرایه: ${toman(r * WAGE)}. مسافر بعدی منتظر است`);
     }
@@ -4836,7 +5087,7 @@
     }
   }
   function useCar() {
-    if (paused || shop.open || bank.open || food.open || P.dead > 0 || police.state.pinned) return;
+    if (paused || shop.open || bank.open || food.open || jobs.open || P.dead > 0 || police.state.pinned) return;
     if (P.ride) {
       const o = driver(P.ride);
       if (o && o.target[5] > 4) return say("صبر کن راننده سرعت را کم کند");
@@ -5015,28 +5266,25 @@
     refuel(dt);
     sound(police.cars().some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 90));
     if (P.dead > 0) return;
+    if (progress.ready && jobs.tick(dt, marker.position)) nextTarget();
     if (M2.carrying) {
       M2.time -= dt;
       if (M2.time <= 0) {
         M2.carrying = false;
-        say("وقت تمام شد! یک بسته‌ی دیگر بردار");
-        nextTarget();
-      }
-    }
-    if (!taxis.job.on && Math.hypot(P.x - marker.position.x, P.z - marker.position.z) < 3.5 && P.y - marker.position.y < 3) {
-      if (!M2.carrying) {
-        M2.carrying = true;
-        nextTarget();
-        M2.time = 20 + route2(P.x, P.z, marker.position.x, marker.position.z) / 5;
-        say("بسته را برداشتی. قبل از تمام شدن وقت برسانش");
-      } else {
-        const pay = (25e4 + Math.round(M2.time) * 2e3) * WAGE;
-        M2.money += pay;
-        M2.done++;
+        say("وقت تمام شد! یک بسته‌ی دیگر از اداره‌ی پست بردار");
+      } else if (Math.hypot(P.x - marker.position.x, P.z - marker.position.z) < 3.5 && P.y - marker.position.y < 3) {
         M2.carrying = false;
-        say(`تحویل شد! ${toman(pay)}`);
-        nextTarget();
+        jobs.done(25e4 + Math.round(M2.time) * 2e3);
       }
+    } else if (jobs.id === "post" && !jobs.banned && !P.car && Math.hypot(P.x - POST.x, P.z - POST.z) < 3.5) {
+      M2.carrying = true;
+      nextTarget();
+      M2.time = 20 + route2(P.x, P.z, marker.position.x, marker.position.z) / 5;
+      say("بسته را برداشتی. قبل از تمام شدن وقت برسانش");
+    }
+    if (!M2.carrying && !taxis.job.on && jobs.id !== "police") {
+      const q2 = jobs.nearest();
+      if (q2) marker.position.set(q2.x, groundH(q2.x, q2.z), q2.z);
     }
     if (msgTimer > 0 && (msgTimer -= dt) <= 0) $("msg").style.opacity = 0;
   }
@@ -5088,6 +5336,7 @@
   var MS = 0.45;
   var touch = matchMedia("(pointer:coarse)").matches;
   function hud() {
+    jobs.hud(paused);
     shop.hud(paused);
     bank.hud(paused);
     home.hud(paused);
@@ -5110,23 +5359,25 @@
       const t = jobLabel + (touch ? "" : " (G)");
       if ($("job").textContent !== t) $("job").textContent = t;
     }
-    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa4(J2.earned)}` : M2.carrying ? `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه` : `برداشتن بسته: ${dist} متر`;
+    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa5(J2.earned)}` : `${jobs.id === "police" ? "گزارش" : "محل کار"}: ${dist} متر`;
+    if (M2.carrying) $("task").textContent = `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه`;
+    $("task").textContent += " | " + jobs.status();
     const S = police.state;
     $("stars").style.display = S.stars ? "block" : "none";
     $("stars").textContent = "★".repeat(S.stars) + "☆".repeat(MAX_STARS - S.stars);
     $("stars").style.opacity = S.lost > 0 && Math.floor(performance.now() / 300) % 2 ? 0.35 : 1;
-    $("law").textContent = !S.stars ? "" : S.lost > 2 ? `پلیس گمت کرده: ${fa4(Math.ceil(police.LOSE_AFTER - S.lost))} ثانیه` : S.fled ? "تحت تعقیب!" : (S.stars === 1 ? "بزن کنار و صبر کن: " : "تسلیم شو: ") + fa4(Math.ceil(S.grace));
+    $("law").textContent = !S.stars ? "" : S.lost > 2 ? `پلیس گمت کرده: ${fa5(Math.ceil(police.LOSE_AFTER - S.lost))} ثانیه` : S.fled ? "تحت تعقیب!" : (S.stars === 1 ? "بزن کنار و صبر کن: " : "تسلیم شو: ") + fa5(Math.ceil(S.grace));
     const left = Math.ceil(pound.left);
-    $("pound").textContent = left > 0 ? `توقیف ماشین: ${fa4(Math.ceil(left / DAY_LEN))} روز (${fa4(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])})` : "";
+    $("pound").textContent = left > 0 ? `توقیف ماشین: ${fa5(Math.ceil(left / DAY_LEN))} روز (${fa5(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])})` : "";
     const inside = P.car || (P.ride ? driver(P.ride)?.car : null);
     $("fuelRow").style.display = inside ? "block" : "none";
     if (inside) {
       const f = Math.ceil(inside.fuel);
-      $("fuelText").textContent = fa4(f) + "٪";
+      $("fuelText").textContent = fa5(f) + "٪";
       $("fuel").style.width = f + "%";
       $("fuel").style.background = f > 40 ? "#ffb020" : f > 15 ? "#ff7a1a" : "#ff3b30";
     }
-    $("carName").textContent = !inside?.spec ? "" : `${inside.spec.name} — ${fa4(seated(P.ride || myId))} از ${fa4(inside.spec.seats)} نفر` + (P.car ? ` — حداکثر ${fa4(inside.spec.boost * 3.6)}` : "");
+    $("carName").textContent = !inside?.spec ? "" : `${inside.spec.name} — ${fa5(seated(P.ride || myId))} از ${fa5(inside.spec.seats)} نفر` + (P.car ? ` — حداکثر ${fa5(inside.spec.boost * 3.6)}` : "");
     $("speed").textContent = P.car ? Math.round(Math.abs(P.car.v) * 3.6).toLocaleString("fa") + " km/h" : "";
     map.save();
     map.clearRect(0, 0, 160, 160);
