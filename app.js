@@ -1295,7 +1295,7 @@
   var LOSE_AFTER = 14;
   function createPolice({ scene: scene2, roads: roads2, makeCar: makeCar2, makeOfficer: makeOfficer2, pose: pose2, nameTag: nameTag2, settle: settle2, collide: collide2, groundH: groundH2, say: say2, onFine: onFine2, onArrest: onArrest2, onEscape: onEscape2 }) {
     const units = [];
-    const S = { stars: 0, fled: false, grace: 0, lost: 0, spawn: 0, hold: 0, car: null, met: false, seen: { x: 0, z: 0 } };
+    const S = { stars: 0, fled: false, grace: 0, lost: 0, spawn: 0, hold: 0, car: null, met: false, pinned: false, pinT: 0, seen: { x: 0, z: 0 } };
     let prev = null, time = 0;
     const flat2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const pos = (o) => o.g.position;
@@ -1371,7 +1371,7 @@
       officer.visible = false;
       tag2.visible = false;
       scene2.add(tag2);
-      units.push({ car, officer, tag: tag2, v: 0, way: [], think: 0, foot: false, down: 0, t: 0 });
+      units.push({ car, officer, tag: tag2, v: 0, way: [], think: 0, foot: false, down: 0, t: 0, blocking: false, waited: 0 });
     }
     function remove(u) {
       scene2.remove(u.car.g, u.officer, u.tag);
@@ -1385,14 +1385,47 @@
       S.hold = 0;
       S.car = null;
       S.met = false;
+      S.pinned = false;
+      S.pinT = 0;
+    }
+    const SLOTS = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
+    const speedOf = (P2) => P2.car ? Math.abs(P2.car.v) : P2.moving ? 5 : 0;
+    function segmentDistance(a, b, p) {
+      const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z);
+    }
+    function slot(u, P2, at2) {
+      const heading = P2.car ? P2.car.yaw + (P2.car.v < -0.5 ? Math.PI : 0) : P2.yaw, n = units.some((o) => o !== u && o.blocking) ? units.indexOf(u) % 3 + 1 : 0;
+      for (const angle of [heading + SLOTS[n], heading + SLOTS[(n + 2) % 4], heading + SLOTS[(n + 1) % 4], heading + SLOTS[(n + 3) % 4]]) {
+        const gap = (P2.car ? 4.6 : 3.4) + (angle === heading ? speedOf(P2) * 0.45 : 0);
+        const p = { x: P2.x + Math.sin(angle) * gap, z: P2.z + Math.cos(angle) * gap };
+        if (!collide2(p.x, p.z, 1.1, groundH2(p.x, p.z) + 0.3) && clear(P2, p)) return { ...p, yaw: angle + Math.PI / 2, angle };
+      }
+      return null;
+    }
+    function turn2(c, yaw, k) {
+      c.yaw += Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw)) * Math.min(1, k);
     }
     function drive(u, P2, dt) {
       const c = u.car, at2 = pos(c), seen = S.lost < 4;
-      const goal = seen ? { x: P2.x, z: P2.z } : S.seen;
-      const d = flat2(at2, goal), stopAt = P2.car ? 6 : 8;
+      let d = flat2(at2, { x: P2.x, z: P2.z });
+      const room = P2.car ? 3.6 : 2.4;
+      const close = seen && d < 30 && Math.abs(groundH2(at2.x, at2.z) - P2.y) < 2;
+      let goal = seen ? { x: P2.x, z: P2.z } : S.seen, block = null;
+      if (u.blocking && (!seen || d > (P2.car ? 9 : 8))) u.blocking = false;
+      if (close && !u.blocking && !S.pinned) block = slot(u, P2, at2);
+      if (block) {
+        goal = block;
+        if (segmentDistance(at2, block, P2) < room + 0.2) {
+          const rx = Math.cos(block.angle), rz = -Math.sin(block.angle);
+          const s = (at2.x - P2.x) * rx + (at2.z - P2.z) * rz < 0 ? -1 : 1;
+          goal = { x: P2.x + rx * s * 6.5 + Math.sin(block.angle) * 2, z: P2.z + rz * s * 6.5 + Math.cos(block.angle) * 2 };
+        }
+      }
+      const gap = flat2(at2, goal);
       if ((u.think -= dt) <= 0) {
-        u.think = 0.8;
-        u.direct = d < 45 && clear(at2, goal);
+        u.think = block ? 0.2 : 0.8;
+        u.direct = gap < 45 && clear(at2, goal);
         if (!u.direct) {
           const way = route3(nearestNode(at2), nearestNode(goal));
           if (way.length > 1 && flat2(at2, way[1]) < flat2(way[0], way[1]) + 2) way.shift();
@@ -1400,32 +1433,47 @@
           u.way = way;
         }
       }
-      const to = u.direct ? goal : u.way[0];
-      const near = d < stopAt && (u.direct || clear(at2, goal));
+      const to = u.direct ? block ? goal : { x: goal.x, z: goal.z } : u.way[0];
+      const arrived = block && goal === block && gap < 1.1;
+      const stay = u.blocking || arrived || S.pinned && d < 16 || !block && d < (P2.car ? 6 : 5) && (u.direct || clear(at2, goal));
       const max = 17 + S.stars * 2.8;
-      const want = !to || near || !seen && d < 8 ? 0 : u.way.length > 1 && !u.direct && flat2(at2, to) < 9 ? 11 : max;
+      const want = !to || stay || !seen && d < 8 ? 0 : block ? Math.min(max, 3 + gap * 2.2) : u.way.length > 1 && !u.direct && flat2(at2, to) < 9 ? 11 : max;
       u.v += Math.max(-30 * dt, Math.min(9 * dt, want - u.v));
+      if (stay) u.v = 0;
       if (u.v > 0.3 && to) {
         const l = flat2(at2, to), step = Math.min(u.v * dt, l);
         const x = at2.x + (to.x - at2.x) / (l || 1) * step, z = at2.z + (to.z - at2.z) / (l || 1) * step;
-        if (u.direct && collide2(x, z, 1.1, groundH2(x, z) + 0.3)) {
+        const next = Math.hypot(x - P2.x, z - P2.z);
+        if (next < room && next < d) {
+          u.v = 0;
+          u.think = 0;
+        } else if (u.direct && collide2(x, z, 1.1, groundH2(x, z) + 0.3)) {
           u.v = 0;
           u.direct = false;
           u.think = 0;
         } else {
-          const yaw = Math.atan2(to.x - at2.x, to.z - at2.z);
-          if (l > 0.3) c.yaw += Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw)) * Math.min(1, dt * 8);
+          if (l > 0.3) turn2(c, Math.atan2(to.x - at2.x, to.z - at2.z), dt * 8);
           at2.x = x;
           at2.z = z;
           for (const w of c.wheels) w.spin.rotation.x += step / (c.radius || 0.36);
         }
         if (!u.direct && flat2(at2, to) < 1.5) u.way.shift();
       }
+      d = flat2(at2, { x: P2.x, z: P2.z });
+      u.waited = close && d < 9 && speedOf(P2) < 1 && u.v < 1 ? u.waited + dt : 0;
+      if (arrived || u.waited > 6) u.blocking = true;
+      if (u.blocking) turn2(c, Math.atan2(P2.x - at2.x, P2.z - at2.z) + Math.PI / 2, dt * 6);
+      if (u.blocking && !S.pinned && d < (P2.car ? 7.5 : 6) && speedOf(P2) < 6) {
+        S.pinned = true;
+        S.pinT = 0;
+        say2("راهت بسته شد! دیگر نمی‌توانی حرکت کنی");
+      }
       settle2(c);
-      if (seen && u.v < 1 && d < 14 && (!P2.car || Math.abs(P2.car.v) < 1.5)) {
+      if (S.pinned && u.v < 1 && d < 16) {
         u.foot = true;
         u.officer.visible = true;
-        u.officer.position.set(at2.x - Math.cos(c.yaw) * 1.7, groundH2(at2.x, at2.z), at2.z + Math.sin(c.yaw) * 1.7);
+        const x = at2.x + (P2.x - at2.x) / (d || 1) * 1.5, z = at2.z + (P2.z - at2.z) / (d || 1) * 1.5;
+        u.officer.position.set(x, groundH2(x, z), z);
       }
     }
     function walk(u, P2, dt) {
@@ -1458,7 +1506,7 @@
         S.lost = 0;
         S.seen = { x: P2.x, z: P2.z };
       } else if (S.met) S.lost += dt;
-      const moving = P2.car ? Math.abs(P2.car.v) > 3 : P2.moving;
+      const moving = !S.pinned && (P2.car ? Math.abs(P2.car.v) > 3 : P2.moving);
       if (!S.fled && moving && (S.grace -= dt) <= 0) {
         S.fled = true;
         S.stars = Math.min(MAX_STARS, Math.max(2, S.stars + (S.stars === 1 ? 1 : 0)));
@@ -1484,6 +1532,11 @@
         if (u.foot && flat2(u.officer.position, P2) < (P2.car ? 2.8 : 1.7) && Math.abs(u.officer.position.y - P2.y) < 1.5 && (!P2.car || Math.abs(P2.car.v) < 1.5)) caught = true;
       }
       S.hold = caught ? S.hold + dt : Math.max(0, S.hold - dt);
+      if (S.pinned) {
+        S.pinT += dt;
+        if (!units.some((u) => u.blocking || u.foot)) S.pinned = false;
+        else if (S.pinT > 10) S.hold = 2;
+      }
       if (S.hold > 1.2) {
         const info = { stars: S.stars, fled: S.fled, car: S.fled ? S.car : null };
         end();
@@ -3361,7 +3414,7 @@
     }
   }
   function useCar() {
-    if (paused || P.dead > 0) return;
+    if (paused || P.dead > 0 || police.state.pinned) return;
     if (P.ride) {
       const o = driver(P.ride);
       if (o && o.target[5] > 4) return say("صبر کن راننده سرعت را کم کند");
@@ -3437,7 +3490,8 @@
     I.y += (ty - I.y) * ease;
     if (!tx && Math.abs(I.x) < 0.05) I.x = 0;
     if (!ty && Math.abs(I.y) < 0.05) I.y = 0;
-    const fwd = I.y, side = I.x;
+    const held = police.state.pinned;
+    const fwd = held ? 0 : I.y, side = held ? 0 : I.x;
     idle += dt;
     if (P.dead > 0) {
       if ((P.dead -= dt) <= 0) P.jail ? release_() : revive();
@@ -3450,6 +3504,7 @@
       burn(c, dt);
       if (!fwd) c.v *= Math.pow(0.4, dt);
       if (keys.Space) c.v *= Math.pow(0.04, dt);
+      if (held) c.v = 0;
       c.v = Math.max(-8, Math.min(max, c.v));
       const yaw = c.yaw - side * 2.1 * dt * Math.max(-1, Math.min(1, c.v / 9));
       const x = c.g.position.x + Math.sin(yaw) * c.v * dt, z = c.g.position.z + Math.cos(yaw) * c.v * dt;
@@ -3492,7 +3547,7 @@
       for (const c of colliders) if (P.x > c.x0 - 0.45 && P.x < c.x1 + 0.45 && P.z > c.z0 - 0.45 && P.z < c.z1 + 0.45 && P.y >= c.h) floor = Math.max(floor, c.h);
       const grounded = P.y <= floor + 0.4 && P.vy <= 0;
       if (grounded) P.y = floor;
-      if (keys.Space && grounded) P.vy = 8;
+      if (keys.Space && grounded && !held) P.vy = 8;
       P.vy -= 22 * dt;
       P.y += P.vy * dt;
       if (P.y < floor) {
