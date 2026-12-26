@@ -24,6 +24,8 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 #knob{position:absolute;left:40px;top:40px;width:56px;height:56px;border-radius:50%;background:#fffc;pointer-events:none}
 #act{right:12px;grid-template-columns:repeat(2,58px)}
 @media (pointer:coarse){.touch{display:grid}#stick{display:block}}
+#jobs{display:none;flex-direction:column;align-items:center;gap:8px;margin:auto;max-width:92vw}
+#jobList button{margin:3px}
 #select{display:none;flex-direction:column;align-items:center;gap:10px;margin:auto}
 #select h2{margin:0;color:#ffd23f}
 #chars{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
@@ -51,17 +53,19 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 </style>`);
 document.body.insertAdjacentHTML("afterbegin", `
 <canvas id="map" width="160" height="160"></canvas><div id="speed"></div><div id="carName"></div>
-<div class="panel" id="stats">پول نقد: <b id="money">۰</b><br>تحویل‌ها: <b id="done">۰</b><br><span id="task"></span><div id="stars"></div><div id="law"></div><div id="pound"></div><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div><div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div></div>
+<div class="panel" id="stats">پول نقد: <b id="money">۰</b><br>کارهای انجام‌شده: <b id="done">۰</b><br><span id="task"></span><div id="stars"></div><div id="law"></div><div id="pound"></div><div id="health">جان: <b id="hpText">۱۰۰</b><span id="hpbar"><i id="hp"></i></span></div><div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div></div>
 <button id="pause">توقف</button><button id="car"></button><button id="job"></button><div id="msg"></div>
 <div id="stick"><div id="knob"></div></div>
 <div class="touch" id="act"><button data-k="Space">پرش</button><button data-k="ShiftLeft">دویدن</button></div>
 <div id="menu"><div id="intro" style="display:contents"><h1>شهر کویر</h1>
-<div>بسته‌ها را بردار و پیش از تمام شدن وقت تحویل بده، یا آزادانه در شهر و کویر بگرد.</div>
+<div>با شغلت پول دربیاور و کم‌کاری نکن، یا آزادانه در شهر و کویر بگرد.</div>
 <div>حرکت: W A S D، جهت‌نماها یا جوی‌استیک &nbsp;|&nbsp; دویدن و گاز بیشتر: Shift<br>پرش و ترمز: Space &nbsp;|&nbsp; سوار و پیاده شدن: F یا دکمه‌ی روی صفحه<br>دوربین: کشیدن ماوس &nbsp;|&nbsp; زوم: چرخ ماوس &nbsp;|&nbsp; توقف: P</div>
 <button id="start">شروع بازی</button><button id="low">گرافیک: عادی</button><div id="who"></div><button id="logout">خروج از حساب</button></div>
 <div id="account"><h2>حساب بازیکن</h2>
 <input id="uname" maxlength="16" placeholder="اسم کاربری" autocomplete="username"><input id="upass" type="password" maxlength="32" placeholder="رمز" autocomplete="current-password">
 <div><button id="login">ورود</button> <button id="register">ثبت‌نام</button></div><div id="err"></div></div>
+<div id="jobs"><h2>شغلت را انتخاب کن</h2><div id="jobList"></div><div id="jobAbout"></div>
+<b>دقت کن: فقط یک بار می‌توانی شغل انتخاب کنی!</b><button id="jobGo" disabled>همین شغل را می‌خواهم</button></div>
 <div id="select"><h2>کاراکترت را انتخاب کن</h2><div id="chars"></div>
 <div>فقط یک بار می‌توانی انتخاب کنی</div><button id="go" disabled>بزن بریم</button></div></div>
 <div id="dead">آسیب شدیدی دیدی<br>در حال رساندنت به بیمارستان...</div>
