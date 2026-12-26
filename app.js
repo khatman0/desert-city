@@ -511,6 +511,19 @@
     return data.session ? (await profile(data.session.user.id)).user || null : null;
   }
   var logout = () => db.auth.signOut();
+  var uid = async () => (await db.auth.getSession()).data.session?.user.id;
+  async function loadState() {
+    const id2 = await uid();
+    if (!id2) return { error: true };
+    const { data, error } = await db.from("player_state").select("data").eq("user_id", id2).maybeSingle();
+    return error ? { error: true } : { data: data?.data || null };
+  }
+  async function saveState(state) {
+    const id2 = await uid();
+    if (!id2) return false;
+    const { error } = await db.from("player_state").upsert({ user_id: id2, data: state, updated_at: (/* @__PURE__ */ new Date()).toISOString() });
+    return !error;
+  }
   async function homeList() {
     return (await db.rpc("house_list")).data || [];
   }
@@ -699,6 +712,24 @@
     if (enabled) return homeList();
     if (online) return (await call("homes")).homes || [];
     return Object.values(read()).map((u) => ({ name: u.name, house: u.house }));
+  }
+  var stateKey = (name) => "desertcity.state." + name;
+  async function loadState2(name) {
+    if (enabled) return loadState();
+    try {
+      return { data: JSON.parse(localStorage.getItem(stateKey(name))) };
+    } catch {
+      return { data: null };
+    }
+  }
+  async function saveState2(name, state) {
+    if (enabled) return saveState(state);
+    try {
+      localStorage.setItem(stateKey(name), JSON.stringify(state));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // net.js
@@ -1759,7 +1790,7 @@
       for (const c of list) if (c.nid === void 0) register3(c);
       return list;
     };
-    function snapshot() {
+    function snapshot2() {
       const list = all(), out = [list.length];
       for (const c of list) out.push(
         c.nid,
@@ -1889,7 +1920,7 @@
       life2.adopt(traffic2);
       taxis2.adopt();
     }
-    return { cars, register: register3, snapshot, receive, follow, adopt };
+    return { cars, register: register3, snapshot: snapshot2, receive, follow, adopt };
   }
 
   // game.js
@@ -2878,19 +2909,6 @@
     scene.add(hero);
     tag = nameTag(user.name);
     scene.add(tag);
-    try {
-      P.hp = Number(localStorage.getItem(hpKey())) || 100;
-    } catch {
-    }
-    let left = 0;
-    try {
-      left = Number(localStorage.getItem(poundKey())) || 0;
-    } catch {
-    }
-    if (left > 0) {
-      lock(parked[0], HOME_SPOT);
-      pound.left = left;
-    }
     myHome = homes.length ? homes[(user.house || 0) % homes.length] : null;
     showHomes();
     if (online) setInterval(showHomes, 3e4);
@@ -2905,7 +2923,65 @@
     paused = true;
     togglePause();
     say("برو به ستون نور زرد و بسته را بردار");
+    restore();
   }
+  var progress = { ready: false, last: "", busy: false };
+  var snapshot = () => ({
+    money: M2.money,
+    done: M2.done,
+    carrying: M2.carrying,
+    time: Math.round(M2.time),
+    spot: M2.spot,
+    hp: Math.ceil(P.hp),
+    fuel: Math.round(parked[0].fuel ?? 100),
+    pound: Math.ceil(pound.left)
+  });
+  var num = (v, min, max, other) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : other;
+  async function restore() {
+    const r = await loadState2(user.name);
+    if (r.error) return say("پیشرفتت خوانده نشد و ذخیره نمی‌شود (state.sql را اجرا کن)");
+    let s = r.data;
+    if (!s) {
+      let hp = 0, left2 = 0;
+      try {
+        hp = Number(localStorage.getItem(hpKey()));
+        left2 = Number(localStorage.getItem(poundKey()));
+      } catch {
+      }
+      s = { hp: hp || 100, pound: left2 || 0 };
+    }
+    M2.money = num(s.money, 0, 1e9, 0);
+    M2.done = num(s.done, 0, 1e9, 0);
+    P.hp = num(s.hp, 0, 100, 100) || 100;
+    if (SPOTS[s.spot]) {
+      M2.spot = s.spot;
+      marker.position.set(SPOTS[M2.spot][0], groundH(...SPOTS[M2.spot]), SPOTS[M2.spot][1]);
+      M2.carrying = !!s.carrying;
+      M2.time = num(s.time, 0, 3600, 0);
+    }
+    const left = num(s.pound, 0, 3600, 0);
+    if (left > 0) {
+      lock(parked[0], HOME_SPOT);
+      pound.left = left;
+    }
+    const fuel = () => {
+      if (!net?.others.size) parked[0].fuel = num(s.fuel, 0, 100, 100);
+      progress.ready = true;
+    };
+    online ? setTimeout(fuel, 5e3) : fuel();
+  }
+  async function keepProgress() {
+    if (!progress.ready || progress.busy) return;
+    const s = snapshot(), text = JSON.stringify(s);
+    if (text === progress.last) return;
+    progress.busy = true;
+    if (await saveState2(user.name, s)) progress.last = text;
+    progress.busy = false;
+  }
+  setInterval(keepProgress, 5e3);
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) keepProgress();
+  });
   var refreshCards;
   function enter() {
     const saved = CHARACTERS.find((c) => c.id === user.character);
@@ -2965,6 +3041,7 @@
     if (e.key === "Enter") submit(login2);
   };
   $("logout").onclick = async () => {
+    await keepProgress();
     net?.close();
     await logout2();
     location.reload();
@@ -3619,7 +3696,7 @@
     showLights();
     renderer.render(scene, camera);
   });
-  window.__game = { police, pound, traffic, damage, get net() {
+  window.__game = { keepProgress, police, pound, traffic, damage, get net() {
     return net;
   }, people: life.people, camera, scene, get hero() {
     return hero;
