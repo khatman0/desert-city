@@ -1086,7 +1086,7 @@
     };
     const PAINT = [2976991, 15921906, 2238513, 11680328, 4165471, 14719789, 8085159, 9214629];
     for (let k = 0; k < 14; k++) {
-      const home2 = cities[k < 9 ? 0 : 1], s = freeSpot(home2);
+      const home2 = cities[k < 18 ? 0 : 1], s = freeSpot(home2);
       if (!s) continue;
       const car = cars.make(PAINT[k % PAINT.length], s.x, s.z, s.yaw);
       car.spot = s;
@@ -1098,11 +1098,11 @@
       const d = 2.2;
       return { x: car.g.position.x - Math.cos(car.yaw) * d, z: car.g.position.z + Math.sin(car.yaw) * d };
     }
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 30; k++) {
       const d = any(doorsIn(cities[k < 9 ? 0 : 1]));
       add2("resident", "اهل محل", d.sx, d.sz, { home: true });
     }
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 9; k++) {
       const d = any(doorsIn(cities[1]));
       const p = add2("shop", "مغازه‌دار", d.sx, d.sz, { post: d });
       p.door = d;
@@ -1301,14 +1301,18 @@
   var MAX_STARS = 5;
   var SEE = 80;
   var LOSE_AFTER = 14;
-  function createPolice({ scene: scene2, roads: roads2, makeCar: makeCar2, makeOfficer: makeOfficer2, pose: pose2, nameTag: nameTag2, settle: settle2, collide: collide2, groundH: groundH2, say: say2, onFine: onFine2, onArrest: onArrest2, onEscape: onEscape2 }) {
+  function createPolice({ scene: scene2, roads: roads2, makeCar: makeCar2, makeOfficer: makeOfficer2, pose: pose2, nameTag: nameTag2, settle: settle2, collide: collide2, groundH: groundH2, say: say2, onFine: onFine2, onArrest: onArrest2, onEscape: onEscape2, offRoad: offRoad2, kerbPoint: kerbPoint2, human }) {
     const units = [];
     const S = { stars: 0, fled: false, grace: 0, lost: 0, spawn: 0, hold: 0, car: null, met: false, pinned: false, pinT: 0, seen: { x: 0, z: 0 } };
     let prev = null, time = 0;
     const flat2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const pos = (o) => o.g.position;
-    const LEVEL = { theft: 2, light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
+    const LEVEL = { rob: 2, murder: 3, smuggle: 2, extort: 2, theft: 2, light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
     const TEXT = {
+      rob: "دزدی کردی! پلیس دنبالت است",
+      murder: "قتل! پلیس دنبالت است",
+      smuggle: "محموله لو رفت! پلیس دنبالت است",
+      extort: "باج‌گیری گزارش شد!",
       theft: "ماشین دزدیدی! پلیس دنبالت است",
       light: "از چراغ قرمز رد شدی! بزن کنار و منتظر پلیس بمان",
       ram: "به ماشین پلیس کوبیدی!",
@@ -1363,7 +1367,7 @@
       const d = flat2(a, b), steps = Math.ceil(d / 1.5);
       for (let k = 1; k < steps; k++) {
         const x = a.x + (b.x - a.x) * k / steps, z = a.z + (b.z - a.z) * k / steps;
-        if (collide2(x, z, 1.1, groundH2(x, z) + 0.3)) return false;
+        if (collide2(x, z, 1.1, groundH2(x, z) + 0.3) || offRoad2(x, z) > 0) return false;
       }
       return true;
     }
@@ -1408,7 +1412,7 @@
       for (const angle of [heading + SLOTS[n], heading + SLOTS[(n + 2) % 4], heading + SLOTS[(n + 1) % 4], heading + SLOTS[(n + 3) % 4]]) {
         const gap = (P2.car ? 4.6 : 3.4) + (angle === heading ? speedOf(P2) * 0.45 : 0);
         const p = { x: P2.x + Math.sin(angle) * gap, z: P2.z + Math.cos(angle) * gap };
-        if (!collide2(p.x, p.z, 1.1, groundH2(p.x, p.z) + 0.3) && clear(P2, p)) return { ...p, yaw: angle + Math.PI / 2, angle };
+        if (!collide2(p.x, p.z, 1.1, groundH2(p.x, p.z) + 0.3) && offRoad2(p.x, p.z) <= 0 && clear(P2, p)) return { ...p, yaw: angle + Math.PI / 2, angle };
       }
       return null;
     }
@@ -1431,6 +1435,8 @@
           goal = { x: P2.x + rx * s * 6.5 + Math.sin(block.angle) * 2, z: P2.z + rz * s * 6.5 + Math.cos(block.angle) * 2 };
         }
       }
+      const onPave = !P2.car && offRoad2(P2.x, P2.z) > 0;
+      if (onPave && seen) goal = kerbPoint2(P2.x, P2.z);
       const gap = flat2(at2, goal);
       if ((u.think -= dt) <= 0) {
         u.think = block ? 0.2 : 0.8;
@@ -1444,7 +1450,7 @@
       }
       const to = u.direct ? block ? goal : { x: goal.x, z: goal.z } : u.way[0];
       const arrived = block && goal === block && gap < 1.1;
-      const stay = u.blocking || arrived || S.pinned && d < 16 || !block && d < (P2.car ? 6 : 5) && (u.direct || clear(at2, goal));
+      const stay = u.blocking || onPave && gap < 4 || arrived || S.pinned && d < 16 || !block && d < (P2.car ? 6 : 5) && (u.direct || clear(at2, goal));
       const max = 17 + S.stars * 2.8;
       const want = !to || stay || !seen && d < 8 ? 0 : block ? Math.min(max, 3 + gap * 2.2) : u.way.length > 1 && !u.direct && flat2(at2, to) < 9 ? 11 : max;
       u.v += Math.max(-30 * dt, Math.min(9 * dt, want - u.v));
@@ -1462,8 +1468,13 @@
           u.think = 0;
         } else {
           if (l > 0.3) turn2(c, Math.atan2(to.x - at2.x, to.z - at2.z), dt * 8);
-          at2.x = x;
-          at2.z = z;
+          const kerb = (a, b) => offRoad2(a, b) > 0 && offRoad2(a, b) > offRoad2(at2.x, at2.z) + 1e-6;
+          if (!kerb(x, z)) {
+            at2.x = x;
+            at2.z = z;
+          } else if (!kerb(x, at2.z)) at2.x = x;
+          else if (!kerb(at2.x, z)) at2.z = z;
+          else u.v = 0;
           for (const w of c.wheels) w.spin.rotation.x += step / (c.radius || 0.36);
         }
         if (!u.direct && flat2(at2, to) < 1.5) u.way.shift();
@@ -1472,13 +1483,14 @@
       u.waited = close && d < 9 && speedOf(P2) < 1 && u.v < 1 ? u.waited + dt : 0;
       if (arrived || u.waited > 6) u.blocking = true;
       if (u.blocking) turn2(c, Math.atan2(P2.x - at2.x, P2.z - at2.z) + Math.PI / 2, dt * 6);
-      if (u.blocking && !S.pinned && d < (P2.car ? 7.5 : 6) && speedOf(P2) < 6) {
+      if (!S.pinned && speedOf(P2) < 6 && (u.blocking && d < (P2.car ? 7.5 : 6) || onPave && seen && flat2(at2, goal) < 9)) {
+        u.blocking = true;
         S.pinned = true;
         S.pinT = 0;
         say2("راهت بسته شد! دیگر نمی‌توانی حرکت کنی");
       }
       settle2(c);
-      if (S.pinned && u.v < 1 && d < 16) {
+      if (S.pinned && u.v < 1 && d < 45) {
         u.foot = true;
         u.officer.visible = true;
         const x = at2.x + (P2.x - at2.x) / (d || 1) * 1.5, z = at2.z + (P2.z - at2.z) / (d || 1) * 1.5;
@@ -1505,7 +1517,20 @@
       u.t += dt * 9;
       pose2(g, u.t, moving ? 0.9 : 0);
     }
+    let waited = 0;
     function update2(dt, P2) {
+      if (S.stars && human()) {
+        while (units.length) remove(units[0]);
+        S.pinned = false;
+        S.lost = 0;
+        if ((waited += dt) > 180) {
+          waited = 0;
+          end();
+          onEscape2();
+        }
+        return;
+      }
+      waited = 0;
       time += dt;
       checkRedLight(P2);
       if (!S.stars) return;
@@ -3006,6 +3031,10 @@
   // jobs.js
   var JOBS = {
     post: ["پست‌چی", "از اداره‌ی پست بسته بردار و سر وقت برسان"],
+    thief: ["دزد", "به هدف (ستون زرد) برو و ۴ ثانیه بمان تا دزدی کنی؛ پلیس دنبالت می‌آید"],
+    killer: ["آدم‌کش", "قرارداد بگیر و خودت را به هدف برسان؛ پلیس دنبالت می‌آید"],
+    godfather: ["گادفادر", "نوچه‌ها پول می‌آورند؛ سهمت را از مخفیگاه بردار"],
+    mafia: ["عضو مافیا", "به مغازه‌ی هدف برو و ۴ ثانیه بمان تا پول بگیری"],
     police: ["پلیس", "به گزارش‌های ستون زرد برس و ۴ ثانیه آنجا بمان"],
     taxi: ["راننده تاکسی", "تاکسی بردار و با «دریافت مأموریت» مسافر ببر"],
     banker: ["بانک‌دار", "در بانک کار مشتری‌ها را درست حساب کن"],
@@ -3014,7 +3043,7 @@
     chef: ["رستوران‌دار", "در رستوران غذا را به ترتیب درست بپز"],
     market: ["سوپرمارکتی", "در سوپرمارکت سفارش مشتری را جمع کن"]
   };
-  var PAY = { police: 45e4, banker: 4e5, fruit: 15e4, farmer: 6e5, chef: 35e4, market: 2e5 };
+  var PAY = { thief: 5e5, killer: 9e5, mafia: 45e4, police: 45e4, banker: 4e5, fruit: 15e4, farmer: 6e5, chef: 35e4, market: 2e5 };
   var PERIOD = 300;
   var NEED = 2;
   var MISS = 5e5;
@@ -3026,7 +3055,7 @@
   var mix = (a) => [...a].sort(() => Math.random() - 0.5);
   var fa3 = (n) => n.toLocaleString("fa");
   function createJobs({ places, player, earn, fine, say: say2, save }) {
-    let id2 = null, left = PERIOD, count = 0, warn = 0, ban = 0, rest = 0, stay = 0, grow = 0, stage = 0, open = false;
+    let id2 = null, left = PERIOD, count = 0, warn = 0, ban = 0, rest = 0, stay = 0, pot = 0, clock2 = 0, grow = 0, stage = 0, open = false;
     document.head.insertAdjacentHTML("beforeend", `<style>#workBtn{display:none;position:fixed;bottom:262px;right:12px;font-size:18px;padding:12px 22px;background:#1f5f8b}
 #work{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
 #workBox{width:min(400px,92vw);max-height:92%;overflow:auto;background:#1f2a26;border-radius:14px;padding:12px;text-align:center}
@@ -3104,6 +3133,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       if (ban > 0) return say2(`تعلیق هستی: ${fa3(Math.ceil(ban))} ثانیه`);
       if (rest > 0) return say2("مشتری بعدی هنوز نرسیده");
       if (id2 === "banker") desk();
+      if (id2 === "godfather") {
+        if (pot <= 0) return say2("هنوز پولی نرسیده");
+        show(`نوچه‌ها ${toman(pot)} آورده‌اند`, [["بردار", () => {
+          const n = pot;
+          pot = 0;
+          done(n);
+        }]]);
+      }
       if (id2 === "fruit") {
         const k = 2 + rand2(5), [name, price] = [["سیب", 6e4], ["موز", 11e4], ["انار", 9e4], ["پرتقال", 7e4]][rand2(4)];
         ask(`مشتری ${fa3(k)} کیلو ${name} می‌خواهد، کیلویی ${toman(price)}. جمعش؟`, k * price, price);
@@ -3159,10 +3196,20 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       done,
       nearest,
       near,
+      tribute(n) {
+        pot = Math.min(3e6, pot + n);
+      },
       // برمی‌گرداند true اگر گزارش پلیس رسیدگی شد
       tick(dt, marker2) {
         rest -= dt;
         grow -= dt;
+        if (id2 === "godfather") {
+          if ((clock2 += dt) >= 60) {
+            clock2 = 0;
+            this.tribute(1e5);
+          }
+          return false;
+        }
         if (ban > 0) ban -= dt;
         else if ((left -= dt) <= 0) {
           if (count < NEED) {
@@ -3178,7 +3225,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
           count = 0;
           save();
         }
-        if (id2 !== "police" || ban > 0) return false;
+        if (!["police", "thief", "killer", "mafia"].includes(id2) || ban > 0) return false;
         const p = player();
         stay = Math.hypot(p.x - marker2.x, p.z - marker2.z) < 5 ? stay + dt : 0;
         if (stay < 4) return false;
@@ -3187,13 +3234,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         return true;
       },
       hud(paused2) {
-        el("workBtn").style.display = !paused2 && !open && id2 !== "police" && id2 !== "taxi" && id2 !== "post" && near() ? "block" : "none";
+        el("workBtn").style.display = !paused2 && !open && !["police", "taxi", "post", "mafia", "thief", "killer"].includes(id2) && near() ? "block" : "none";
         if (paused2 && open) close();
       },
       status: () => !id2 ? "" : ban > 0 ? `${JOBS[id2][0]} — تعلیق: ${fa3(Math.ceil(ban))} ثانیه` : `${JOBS[id2][0]} — کار: ${fa3(Math.min(count, NEED))} از ${fa3(NEED)} تا ${fa3(Math.ceil(left))} ثانیه — اخطار: ${fa3(warn)}`,
-      save: () => ({ left: Math.ceil(left), count, warn, ban: Math.ceil(Math.max(0, ban)) }),
+      save: () => ({ pot, left: Math.ceil(left), count, warn, ban: Math.ceil(Math.max(0, ban)) }),
       load(s = {}) {
         if (Number.isFinite(s.left)) left = s.left;
+        pot = s.pot || 0;
         count = s.count || 0;
         warn = s.warn || 0;
         ban = s.ban || 0;
@@ -3202,7 +3250,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   }
 
   // social.js
-  function createService({ net: net2, me, job, atWork, earn, say: say2 }) {
+  function createService({ net: net2, me, job, atWork, earn, say: say2, extra }) {
     const seen = {}, pending = /* @__PURE__ */ new Map(), queue = [];
     document.body.insertAdjacentHTML("beforeend", '<div id="orders" style="position:fixed;top:90px;left:8px;z-index:11;max-width:260px"></div>');
     const send = (m) => net2()?.door?.({ t: "svc", from: me().name, ...m });
@@ -3223,6 +3271,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const who = (j) => seen[j] && Date.now() - seen[j].at < 8e3 ? seen[j].name : null;
     return {
       who,
+      send,
       // اگر کارمندِ بازیکن سر کار باشد درخواست برایش می‌رود، وگرنه همان لحظه انجام می‌شود
       request(j, text, price, go) {
         const to = who(j);
@@ -3237,6 +3286,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
           seen[m.job] = { name: m.from, at: Date.now() };
           return;
         }
+        if (extra(m)) return;
         if (m.to !== me()?.name) return;
         if (m.k === "req") {
           queue.push(m);
@@ -3259,8 +3309,118 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     };
   }
 
+  // mob.js
+  var NAMES = ["سوپرمارکت", "آرایشگاه", "لباس‌فروشی", "کفش‌فروشی", "نانوایی", "موبایل‌فروشی"];
+  var COLORS = [3050327, 11549306, 3499696, 9067058, 13666848, 5983152];
+  function createMob({ doors: doors2, cities, box: box3, nameTag: nameTag2, scene: scene2, spawnNPC: spawnNPC2, pose: pose2 }) {
+    const lines = /* @__PURE__ */ new Map();
+    for (const d of doors2) {
+      const k = cities.indexOf(d.city) + ":" + Math.round(d.sz);
+      (lines.get(k) || lines.set(k, []).get(k)).push(d);
+    }
+    const usable = [...lines.values()].filter((l) => l.length >= 4), shops = [], men = [];
+    for (let n = 0; n < 6 && usable.length; n++) {
+      const line = usable.splice(Math.floor(n * 7) % usable.length, 1)[0].sort((a, b) => a.x - b.x).slice(0, 4);
+      line.forEach((d, k) => {
+        const i = (n + k) % NAMES.length, face = Math.sign(d.sz - d.z) || 1;
+        box3(4.5, 0.8, 0.2, COLORS[i], d.x, 3.5, d.z);
+        box3(4.5, 0.12, 1.3, COLORS[i], d.x, 2.95, d.z + face * 0.6);
+        const sign = nameTag2(NAMES[i]);
+        sign.material.depthTest = true;
+        sign.scale.multiplyScalar(2.5);
+        sign.position.set(d.x, 4.6, d.z + face * 0.5);
+        scene2.add(sign);
+        shops.push({ x: d.sx, z: d.sz });
+      });
+      const g = spawnNPC2(n * 3), tag2 = nameTag2("نوچه‌ی مافیا");
+      scene2.add(g, tag2);
+      men.push({ g, tag: tag2, line, t: 0 });
+    }
+    return {
+      shops,
+      update(dt) {
+        for (const [n, m] of men.entries()) {
+          const count = m.line.length * 2 - 2, clock2 = Date.now() / 14e3 + n * 1.7, at2 = (i) => {
+            const k = i % count;
+            return m.line[k < m.line.length ? k : count - k];
+          };
+          const a = at2(Math.floor(clock2)), b = at2(Math.floor(clock2) + 1), f = Math.max(0, (clock2 % 1 - 0.4) / 0.6);
+          const x = a.sx + (b.sx - a.sx) * f, z = a.sz + (b.sz - a.sz) * f;
+          m.g.position.set(x, 0, z);
+          m.tag.position.set(x, 2.2, z);
+          m.g.rotation.y = f ? Math.atan2(b.sx - a.sx, b.sz - a.sz) : Math.atan2(a.x - x, a.z - z);
+          m.t += dt * 6;
+          pose2(m.g, m.t, f ? 0.6 : 0);
+        }
+      }
+    };
+  }
+
+  // manhunt.js
+  function createManhunt({ send, isCop, me, player, stars, arrest, earn, say: say2 }) {
+    const wanted = /* @__PURE__ */ new Map();
+    document.body.insertAdjacentHTML("beforeend", '<button id="cuff" style="display:none;position:fixed;bottom:262px;right:12px;z-index:11;background:#1f4e8c">دستگیرش کن</button>');
+    const btn = document.getElementById("cuff");
+    const near = () => {
+      const p = player();
+      let best = null, d = 1e9;
+      for (const [name, w] of wanted) {
+        if (Date.now() - w.at > 4e3) {
+          wanted.delete(name);
+          continue;
+        }
+        const k = Math.hypot(w.x - p.x, w.z - p.z);
+        if (k < d) {
+          d = k;
+          best = { ...w, name, d: k };
+        }
+      }
+      return isCop() ? best : null;
+    };
+    btn.onclick = () => {
+      const w = near();
+      if (w) {
+        send({ k: "arrest", to: w.name, x: player().x, z: player().z });
+        say2("ایست! اگر ایستاده باشد دستگیر می‌شود");
+      }
+    };
+    setInterval(() => {
+      if (me() && !isCop() && stars() > 0) {
+        const p = player();
+        send({ k: "wanted", stars: stars(), x: p.x, z: p.z });
+      }
+    }, 1e3);
+    return {
+      near,
+      hud(paused2) {
+        const w = !paused2 && near();
+        btn.style.display = w && w.d < 8 ? "block" : "none";
+      },
+      receive(m) {
+        if (m.k === "wanted") {
+          if (isCop()) {
+            if (!wanted.has(m.from)) say2(`خلافکار تحت تعقیب: ${m.from}`);
+            wanted.set(m.from, { x: m.x, z: m.z, stars: m.stars, at: Date.now() });
+          }
+          return true;
+        }
+        if (m.k !== "arrest" && m.k !== "arrested") return false;
+        if (m.to !== me()?.name) return true;
+        const p = player();
+        if (m.k === "arrested") {
+          wanted.delete(m.from);
+          earn();
+        } else if (stars() > 0 && Math.hypot(m.x - p.x, m.z - p.z) < 10 && !(p.car && Math.abs(p.car.v) > 4)) {
+          arrest();
+          send({ k: "arrested", to: m.from });
+        }
+        return true;
+      }
+    };
+  }
+
   // bigmap.js
-  function createBigMap({ cities, BLOCK: BLOCK2, riverX: riverX2, places, player, mark }) {
+  function createBigMap({ cities, BLOCK: BLOCK2, riverX: riverX2, places, player, mark, others }) {
     const nodes = [], at2 = /* @__PURE__ */ new Map();
     cities.forEach((c, n) => {
       for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
@@ -3340,6 +3500,13 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         g.fillStyle = "#fff";
         g.fillText(name, p2.x, p2.z - 14);
       }
+      for (const o of others()) {
+        g.fillStyle = "#39e6ff";
+        g.beginPath();
+        g.arc(o.x, o.z, 13, 0, 7);
+        g.fill();
+        g.fillText(o.name, o.x, o.z + 34);
+      }
       const p = player();
       g.fillStyle = "#ff4d4d";
       g.beginPath();
@@ -3372,6 +3539,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       if (e.code === "KeyM") show(el("big").style.display === "none");
       if (e.code === "Escape") show(false);
     });
+    setInterval(() => {
+      if (el("big").style.display === "block") draw();
+    }, 500);
     return { overlay, tick(dt) {
       if (!goal || (t += dt) < 0.5) return;
       t = 0;
@@ -3886,6 +4056,17 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var STATION = { i: -5, j: -2, x: -432, z: -181 };
   var IMPOUND = [[-440, -173], [-424, -173], [-432, -173]];
   function station(cx, cz) {
+    const jx = cx + 19, jz = cz + 6, BAR = 3817286;
+    box2(7, 0.08, 7, 7171955, jx, 0.06, jz);
+    box2(7.3, 0.25, 7.3, BAR, jx, 3, jz);
+    for (let u = -3.5; u <= 3.5; u += 0.5) for (const [a, b] of [[u, -3.5], [u, 3.5], [-3.5, u], [3.5, u]]) box2(0.09, 3, 0.09, BAR, jx + a, 1.5, jz + b);
+    for (const [a, b, w, d] of [[0, -3.5, 7, 0.2], [0, 3.5, 7, 0.2], [-3.5, 0, 0.2, 7], [3.5, 0, 0.2, 7]]) solid(jx + a, jz + b, w, d, 2.6);
+    box2(2.4, 0.4, 0.9, 9067058, jx, 0.4, jz + 2.7);
+    const cell = nameTag("بازداشتگاه");
+    cell.material.depthTest = true;
+    cell.scale.multiplyScalar(3);
+    cell.position.set(jx, 3.9, jz - 3.5);
+    scene.add(cell);
     const WALL2 = 14278112, GREEN = 1532986, GLASS = 3104115, bz = cz + 8, front2 = bz - 5;
     box2(24, 7.5, 10, WALL2, cx, 3.75, bz);
     solid(cx, bz, 24, 10, 7.5);
@@ -4085,6 +4266,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const gap = (v) => Math.abs(v - Math.round(v / BLOCK) * BLOCK);
     return Math.min(gap(x - c.ox), gap(z)) - (ROAD / 2 - 0.9);
   }
+  function kerbPoint(x, z) {
+    const c = CITIES.find((c2) => x > c2.x0 && x < c2.x1 && z > c2.z0 && z < c2.z1);
+    if (!c) return { x, z };
+    const lx = c.ox + Math.round((x - c.ox) / BLOCK) * BLOCK, lz = Math.round(z / BLOCK) * BLOCK;
+    return Math.abs(x - lx) < Math.abs(z - lz) ? { x: lx + Math.sign(x - lx) * 6, z } : { x, z: lz + Math.sign(z - lz) * 6 };
+  }
   for (const c of CITIES) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
     const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2;
     for (let k = 0; k < half * 2 / 3; k++) for (const s of [-1, 1]) {
@@ -4263,10 +4450,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var traffic = [];
   var roads = createRoads(CITIES, BLOCK);
   {
-    const COLORS = [10181046, 1482885, 13849600, 8359053, 2899536, 12597547, 14725434, 15528177, 2719929, 2600544];
+    const COLORS2 = [10181046, 1482885, 13849600, 8359053, 2899536, 12597547, 14725434, 15528177, 2719929, 2600544];
     const used = /* @__PURE__ */ new Set();
     let k = 11;
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 48; i++) {
       let a, b;
       do {
         k = (k * 37 + 17) % 997;
@@ -4274,7 +4461,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         b = a.next[k % a.next.length];
       } while (used.has(a) || used.has(b) || Math.hypot(a.x, a.z) < 100);
       used.add(a);
-      const c = makeCar(COLORS[i % COLORS.length], 0, 0, 0);
+      const c = makeCar(COLORS2[i % COLORS2.length], 0, 0, 0);
       startCruise(c, a, b, c.spec.cruise);
       traffic.push(c);
     }
@@ -4317,6 +4504,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     part(0.54, 0.14, 0.56, 1519647, 0, 2.24, 0.04, g);
     return g;
   }
+  var mob = createMob({
+    doors,
+    cities: CITIES,
+    nameTag,
+    scene,
+    spawnNPC,
+    pose,
+    box: (w, h, d, c, x, y, z) => {
+      const m = new THREE5.Mesh(new THREE5.BoxGeometry(w, h, d), mat(c));
+      m.position.set(x, y, z);
+      scene.add(m);
+    }
+  });
   var police = createPolice({
     scene,
     roads,
@@ -4326,6 +4526,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     settle,
     collide,
     groundH,
+    offRoad,
+    kerbPoint,
+    human: () => jobs.id !== "police" && !!service.who("police"),
     makeCar: (x, z) => makeCar(16053492, x, z, 0, "police"),
     say: (t) => say(t),
     onFine,
@@ -4517,7 +4720,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     if (n > c) bank.charge(Math.min(n - c, bank.balance));
   };
   var service;
-  var atCounter = () => ["banker", "market", "chef"].includes(jobs.id) && jobs.near();
+  var atCounter = () => jobs.id === "police" || ["banker", "market", "chef"].includes(jobs.id) && jobs.near();
   var jobs = createJobs({
     player: () => P,
     say: (t) => say(t),
@@ -4528,6 +4731,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       M2.done++;
     },
     places: {
+      godfather: [HIDEOUT],
       post: [POST],
       banker: [{ x: BANK.x, z: BANK.z - 3.2 }],
       fruit: [{ x: 83.5, z: 52 }, { x: 472.7, z: 52 }],
@@ -4538,6 +4742,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
   });
   service = createService({
+    extra: (m) => {
+      if (m.k !== "tribute") return manhunt.receive(m);
+      if (jobs.id === "godfather") {
+        jobs.tribute(135e3);
+        say(`${m.from} سهمت را آورد`);
+      }
+      return true;
+    },
     net: () => net,
     me: () => user,
     job: () => jobs.id,
@@ -4549,6 +4761,26 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       M2.done++;
     }
   });
+  var manhunt = createManhunt({
+    send: (m) => service.send(m),
+    isCop: () => jobs.id === "police",
+    me: () => user,
+    player: () => P,
+    say: (t) => say(t),
+    stars: () => police.state.stars,
+    arrest: () => {
+      const { stars, fled } = police.state, car = P.car;
+      police.end();
+      onArrest({ stars, fled, car });
+    },
+    earn: () => {
+      say("خلافکار را دستگیر کردی!");
+      jobs.done();
+    }
+  });
+  var HIDEOUT = { x: -496, z: -80 };
+  box2(8, 3.5, 6, 2829619, HIDEOUT.x, 1.75, HIDEOUT.z - 6);
+  solid(HIDEOUT.x, HIDEOUT.z - 6, 8, 6, 3.5);
   box2(0.9, 0.55, 0.08, 1842980, BANK.x + 1, 1.55, BANK.z - 2.2);
   box2(0.12, 0.25, 0.12, 1842980, BANK.x + 1, 1.18, BANK.z - 2.2);
   var marker = new THREE5.Group();
@@ -4558,6 +4790,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   scene.add(marker);
   var M2 = { money: 2e6, done: 0, carrying: false, time: 0, spot: -1 };
   function nextTarget() {
+    if (jobs?.id === "mafia") {
+      const s = mob.shops[Math.floor(Math.random() * mob.shops.length)];
+      return marker.position.set(s.x, groundH(s.x, s.z), s.z);
+    }
     let i;
     do
       i = Math.floor(Math.random() * SPOTS.length);
@@ -4758,7 +4994,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     add(name, id2, s) {
       const ch = CHARACTERS.find((c) => c.id === id2);
       if (!ch) return null;
-      const o = { g: ch.make(), tag: nameTag(name), car: null, phase: 0, target: s };
+      const o = { name, g: ch.make(), tag: nameTag(name), car: null, phase: 0, target: s };
       o.g.scale.setScalar(0.95);
       o.g.position.set(s[0], s[1], s[2]);
       scene.add(o.g, o.tag);
@@ -4780,7 +5016,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const k = Math.min(1, dt * 12), now = performance.now();
     for (const o of net.others.values()) {
       const [x, y, z, yaw, id2, moving, , seat, , fuel, rx, rz, rshow] = o.target, law = o.target.slice(18);
-      o.car = id2 < 0 ? null : sync.cars.get(id2) || shop.remote(id2, MODELS2[o.target[8]]);
+      o.car = id2 < 0 ? null : sync.cars.get(id2) || (id2 >= POLICE_ID ? policeCar(id2) : shop.remote(id2, MODELS2[o.target[8]]));
       if (o.car && o.car !== P.car) {
         claim(o.car);
         o.car.fuel = fuel;
@@ -4853,12 +5089,51 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     paused = true;
     togglePause();
     say(`شغل تو: ${JOBS[jobs.id][0]}. ${JOBS[jobs.id][1]}`);
+    if (jobs.id === "police") policeCar(POLICE_ID + (user.house || 0));
     restore();
   }
+  var AUDI_OWNER = "reza";
+  var ownsAudi = () => user?.name?.trim().toLowerCase() === AUDI_OWNER;
+  var POLICE_ID = 2e5;
+  function policeCar(id2) {
+    let c = sync.cars.get(id2);
+    if (!c) {
+      c = makeCar(16053492, (STATION.i + 0.5) * BLOCK + ((id2 - POLICE_ID) % 8 - 4) * 7, STATION.j * BLOCK + CURB, Math.PI / 2, "police");
+      sync.register(c, id2);
+      parked.push(c);
+      settle(c);
+    }
+    return c;
+  }
+  var CELL_AT = { x: (STATION.i + 0.5) * BLOCK + 19, z: STATION.j * BLOCK + 32 };
+  var PER_STAR = 30;
+  function toCell() {
+    P.car = null;
+    P.ride = 0;
+    hero.visible = true;
+    P.x = CELL_AT.x;
+    P.z = CELL_AT.z;
+    P.y = groundH(P.x, P.z);
+    P.vy = 0;
+  }
+  function updateCell(dt) {
+    if (!(P.cell > 0) || P.dead > 0) return;
+    if (Math.hypot(P.x - CELL_AT.x, P.z - CELL_AT.z) > 4.5) toCell();
+    if ((P.cell -= dt) > 0) return;
+    P.cell = 0;
+    P.x = STATION.x;
+    P.z = STATION.z;
+    P.y = groundH(P.x, P.z);
+    say("آزاد شدی");
+  }
   var progress = { ready: false, last: "", busy: false };
+  var record = false;
+  var barred = () => record && ["mafia", "godfather"].includes(jobs.id);
   var snapshot = () => ({
     v: 2,
-    job: jobs.id,
+    record,
+    jail: Math.ceil(P.cell || 0),
+    job: barred() ? null : jobs.id,
     work: jobs.save(),
     money: M2.money,
     done: M2.done,
@@ -4903,12 +5178,15 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       M2.time = num(s.time, 0, 3600, 0);
     }
     jobs.load(s.work);
+    record = !!s.record;
+    P.cell = num(s.jail, 0, 600, 0);
+    if (jobs.id === "mafia") nextTarget();
     food.load(s);
     bank.load(s.bank);
     shop.load(s.cars);
     const left = num(s.pound, 0, 3600, 0);
     if (left > 0) {
-      lock(parked[0], HOME_SPOT);
+      if (ownsAudi()) lock(parked[0], HOME_SPOT);
       pound.left = left;
     }
     const fuel = () => {
@@ -4933,7 +5211,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   function chooseJob(data) {
     screen("jobs");
     let picked = null;
-    const buttons = Object.entries(JOBS).map(([key, [name, about]]) => Object.assign(document.createElement("button"), { textContent: name, onclick: () => {
+    const buttons = Object.entries(JOBS).filter(([key]) => !(data?.record && ["mafia", "godfather"].includes(key))).map(([key, [name, about]]) => Object.assign(document.createElement("button"), { textContent: name, onclick: () => {
       picked = key;
       $("jobAbout").textContent = `${name}: ${about}. هر ۵ دقیقه حداقل ۲ کار، وگرنه جریمه.`;
       $("jobGo").disabled = false;
@@ -5169,7 +5447,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       P.y = groundH(P.x, P.z);
     }
     if (car && car !== parked[0]) lock(car, { x: car.g.position.x, z: car.g.position.z, yaw: car.yaw });
-    lock(parked[0], HOME_SPOT);
+    if (ownsAudi()) lock(parked[0], HOME_SPOT);
     pound.left = DAY_LEN * 2;
     savePound();
   }
@@ -5210,6 +5488,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       M2.carrying = false;
       nextTarget();
     }
+    P.cell = stars * PER_STAR;
+    record = true;
     P.dead = 4;
     P.jail = true;
     hero.visible = true;
@@ -5228,7 +5508,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     P.yaw = Math.PI;
     camYaw = Math.PI;
     $("dead").style.display = "none";
-    say("آزاد شدی");
+    toCell();
+    say("تا تمام شدن زمان در بازداشتگاه می‌مانی");
+    if (barred()) {
+      say("از مافیا اخراج شدی؛ شغل تازه انتخاب کن");
+      saveState2(user.name, snapshot()).then((ok) => ok && setTimeout(() => location.reload(), 2500));
+    } else keepProgress();
   }
   var audio = null;
   var siren = null;
@@ -5354,6 +5639,28 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       tank.told = 2;
     }
   }
+  function wreck(c, n) {
+    if (!n || c.kind === "police") return;
+    const before = c.dmg || 0;
+    c.dmg = Math.min(100, before + n);
+    if (c.dmg >= 100 && before < 100) say("ماشینت از کار افتاد! پیاده شو");
+  }
+  var hitWait = 0;
+  function updateDamage(dt) {
+    const c = P.car;
+    hitWait -= dt;
+    if (!c) return;
+    const at2 = c.g.position;
+    if (hitWait <= 0 && players().some((o) => o.car?.kind === "police" && o.target[5] > 5 && Math.hypot(o.car.g.position.x - at2.x, o.car.g.position.z - at2.z) < 4.5)) {
+      hitWait = 1;
+      wreck(c, 12);
+    }
+    if (c.dmg > 0 && Math.abs(c.v) < 1 && M2.money >= 5e5 && pumps.some((p) => Math.hypot(p.x - at2.x, p.z - at2.z) < 9)) {
+      c.dmg = 0;
+      M2.money -= 5e5;
+      say("ماشین تعمیر شد: ۵۰۰ هزار تومان");
+    }
+  }
   function useCar() {
     if (paused || shop.open || bank.open || food.open || jobs.open || P.dead > 0 || police.state.pinned) return;
     if (P.ride) {
@@ -5408,7 +5715,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     if (!best) return say("ماشینی نزدیکت نیست");
     if (inUse.has(best)) return say("این ماشین دست بازیکن دیگری است");
     if (best.locked) return say("این ماشین توقیف است");
-    if (shop.foreign(best)) return say("این ماشین مال بازیکن دیگری است");
+    if (best === parked[0] && !ownsAudi()) return say("این آئودی مال رضا است");
+    if (best.nid >= POLICE_ID ? best.nid !== POLICE_ID + (user.house || 0) : shop.foreign(best)) return say("این ماشین مال بازیکن دیگری است");
     if (traffic.includes(best) || jobs.id !== "taxi" && officeCabs.some((o) => o.car === best)) police.crime("theft", P);
     claim(best);
     P.car = best;
@@ -5443,7 +5751,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       if ((P.dead -= dt) <= 0) P.jail ? release_() : revive();
     } else if (P.ride) ride(dt);
     else if (P.car) {
-      const c = P.car, spec = c.spec || SPECS.samand, max = keys.ShiftLeft || keys.ShiftRight ? spec.boost : spec.max;
+      const c = P.car, spec = c.spec || SPECS.samand, max = (keys.ShiftLeft || keys.ShiftRight ? spec.boost : spec.max) * ((c.dmg || 0) >= 100 ? 0 : 1 - (c.dmg || 0) / 150);
       const dry = c.fuel <= 0, braking = fwd * c.v < 0;
       if (!dry || braking) c.v += fwd * (braking ? 34 : spec.acc) * dt;
       if (dry) c.v *= Math.pow(0.6, dt);
@@ -5456,6 +5764,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       const x = c.g.position.x + Math.sin(yaw) * c.v * dt, z = c.g.position.z + Math.cos(yaw) * c.v * dt;
       if (carBlocked(c, x, z, yaw)) {
         if (Math.abs(c.v) > 6 && police.cars().some((o) => Math.hypot(o.g.position.x - x, o.g.position.z - z) < 4.5)) police.crime("ram", P);
+        wreck(c, Math.abs(c.v) > 4 ? Math.abs(c.v) * 1.2 : 0);
         c.v *= -0.25;
       } else {
         c.yaw = yaw;
@@ -5533,9 +5842,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     updatePound(dt);
     updateJob(dt);
     refuel(dt);
+    updateDamage(dt);
+    mob.update(dt);
     sound(police.cars().some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 90));
     if (P.dead > 0) return;
-    if (progress.ready && jobs.tick(dt, marker.position)) nextTarget();
+    updateCell(dt);
+    const chase = manhunt.near();
+    if (progress.ready && !(P.cell > 0) && jobs.tick(dt, chase ? { x: 1e9, z: 1e9 } : marker.position)) {
+      const crime = { thief: "rob", killer: "murder", mafia: "extort" }[jobs.id];
+      if (crime) police.crime(crime, P);
+      if (jobs.id === "mafia") service.send({ k: "tribute" });
+      nextTarget();
+    }
+    if (chase) marker.position.set(chase.x, groundH(chase.x, chase.z), chase.z);
     if (M2.carrying) {
       M2.time -= dt;
       if (M2.time <= 0) {
@@ -5545,7 +5864,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         M2.carrying = false;
         jobs.done(25e4 + Math.round(M2.time) * 2e3);
       }
-    } else if (jobs.id === "post" && !jobs.banned && !P.car && Math.hypot(P.x - POST.x, P.z - POST.z) < 3.5) {
+    } else if (jobs.id === "post" && !jobs.banned && !P.car && jobs.near()) {
       M2.carrying = true;
       nextTarget();
       M2.time = 20 + route2(P.x, P.z, marker.position.x, marker.position.z) / 5;
@@ -5605,6 +5924,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   wayPin.visible = false;
   scene.add(wayPin);
   var bigMap = createBigMap({
+    others: () => players().map((o) => ({ name: o.name, x: o.target[0], z: o.target[2] })),
     cities: CITIES,
     BLOCK,
     riverX,
@@ -5630,6 +5950,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var touch = matchMedia("(pointer:coarse)").matches;
   function hud() {
     jobs.hud(paused);
+    manhunt.hud(paused);
     bigMap.tick((performance.now() - mapT) / 1e3 > 0.5 ? (mapT = performance.now(), 0.5) : 0);
     if (dealerBank) dealerBank.visible = dealerBank.userData.tag.visible = !(jobs.id === "banker" && jobs.near()) && !service.who("banker");
     shop.hud(paused);
@@ -5654,9 +5975,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       const t = jobLabel + (touch ? "" : " (G)");
       if ($("job").textContent !== t) $("job").textContent = t;
     }
-    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa5(J2.earned)}` : `${jobs.id === "police" ? "گزارش" : "محل کار"}: ${dist} متر`;
+    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa5(J2.earned)}` : `${manhunt.near() ? "خلافکار" : jobs.id === "police" ? "گزارش" : ["thief", "killer", "mafia"].includes(jobs.id) ? "هدف" : "محل کار"}: ${dist} متر`;
     if (M2.carrying) $("task").textContent = `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه`;
     $("task").textContent += " | " + jobs.status();
+    if (P.cell > 0) $("task").textContent = `بازداشتگاه: ${fa5(Math.ceil(P.cell))} ثانیه مانده`;
     const S = police.state;
     $("stars").style.display = S.stars ? "block" : "none";
     $("stars").textContent = "★".repeat(S.stars) + "☆".repeat(MAX_STARS - S.stars);
@@ -5668,7 +5990,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     $("fuelRow").style.display = inside ? "block" : "none";
     if (inside) {
       const f = Math.ceil(inside.fuel);
-      $("fuelText").textContent = fa5(f) + "٪";
+      $("fuelText").textContent = fa5(f) + "٪" + (inside.dmg ? ` — تخریب: ${fa5(Math.ceil(inside.dmg))}٪` : "");
       $("fuel").style.width = f + "%";
       $("fuel").style.background = f > 40 ? "#ffb020" : f > 15 ? "#ff7a1a" : "#ff3b30";
     }
@@ -5706,6 +6028,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     map.lineTo(CITY_B.x0, 0);
     map.stroke();
     bigMap.overlay(map);
+    for (const o of players()) {
+      map.fillStyle = "#39e6ff";
+      map.beginPath();
+      map.arc(o.target[0], o.target[2], 5 / MS, 0, 7);
+      map.fill();
+    }
     const dot = (x, z, c, r) => {
       map.fillStyle = c;
       map.beginPath();
