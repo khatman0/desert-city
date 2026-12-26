@@ -3421,6 +3421,10 @@
   var $ = (id2) => document.getElementById(id2);
   if (!$("fuelRow") && $("health")) $("health").insertAdjacentHTML("afterend", '<div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div>');
   if (!$("job")) document.body.insertAdjacentHTML("beforeend", '<button id="job"></button>');
+  if (!$("jobs") && $("select")) {
+    $("select").insertAdjacentHTML("beforebegin", '<div id="jobs"><h2>شغلت را انتخاب کن</h2><div id="jobList"></div><div id="jobAbout"></div><b>دقت کن: فقط یک بار می‌توانی شغل انتخاب کنی!</b><button id="jobGo" disabled>همین شغل را می‌خواهم</button></div>');
+    document.head.insertAdjacentHTML("beforeend", "<style>#jobs{display:none;flex-direction:column;align-items:center;gap:8px;margin:auto;max-width:92vw}#jobList button{margin:3px}</style>");
+  }
   var renderer = new THREE5.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   var quality = 1;
   var applyQuality = () => {
