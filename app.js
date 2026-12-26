@@ -1307,8 +1307,9 @@
     let prev = null, time = 0;
     const flat2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const pos = (o) => o.g.position;
-    const LEVEL = { light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
+    const LEVEL = { theft: 2, light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
     const TEXT = {
+      theft: "ماشین دزدیدی! پلیس دنبالت است",
       light: "از چراغ قرمز رد شدی! بزن کنار و منتظر پلیس بمان",
       ram: "به ماشین پلیس کوبیدی!",
       injure: "یک عابر را زخمی کردی! پلیس دنبالت است",
@@ -2206,7 +2207,7 @@
     sign.position.set(x, 6.3, z + 9);
     scene2.add(sign);
   }
-  function createFood({ player, money, pay, ready, say: say2, save, starve: starve2 }) {
+  function createFood({ player, money, pay, ready, say: say2, save, starve: starve2, ask }) {
     let energy = 100, t = 0, open = null;
     const bag = /* @__PURE__ */ new Map(), fridge = /* @__PURE__ */ new Map();
     document.getElementById("health").insertAdjacentHTML("afterend", '<div id="energyRow">انرژی: <b id="energyText"></b><span style="display:block;height:8px;background:#0008;border-radius:4px;overflow:hidden"><i id="energy" style="display:block;height:100%"></i></span></div>');
@@ -2248,21 +2249,25 @@
           `${name} — انرژی ${fa2(e)}٪ — ${toman(price)} (در کیسه: ${fa2(bag.get(name) || 0)})`,
           "خرید",
           money() < price || (bag.get(name) || 0) >= 99,
-          () => {
+          () => ask("market", name, price, () => {
             pay(price);
             add2(bag, name, 1);
-          }
+            save();
+            if (open) draw();
+          })
         ));
       else if (open === "restaurant") for (const [name, e, price] of MEALS)
         list.push(row(
           `${name} — انرژی ${fa2(e)}٪ — ${toman(price)}`,
           "سفارش و خوردن",
           money() < price || energy >= 100,
-          () => {
+          () => ask("chef", name, price, () => {
             pay(price);
             energy = Math.min(100, Math.round((energy + e) * 10) / 10);
             say2("نوش جان");
-          }
+            save();
+            if (open) draw();
+          })
         ));
       else {
         list.push(head("داخل یخچال"));
@@ -3009,7 +3014,7 @@
     chef: ["رستوران‌دار", "در رستوران غذا را به ترتیب درست بپز"],
     market: ["سوپرمارکتی", "در سوپرمارکت سفارش مشتری را جمع کن"]
   };
-  var PAY = { police: 4e5, banker: 35e4, fruit: 3e5, farmer: 7e5, chef: 45e4, market: 35e4 };
+  var PAY = { police: 45e4, banker: 4e5, fruit: 15e4, farmer: 6e5, chef: 35e4, market: 2e5 };
   var PERIOD = 300;
   var NEED = 2;
   var MISS = 5e5;
@@ -3025,7 +3030,7 @@
     document.head.insertAdjacentHTML("beforeend", `<style>#workBtn{display:none;position:fixed;bottom:262px;right:12px;font-size:18px;padding:12px 22px;background:#1f5f8b}
 #work{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
 #workBox{width:min(400px,92vw);max-height:92%;overflow:auto;background:#1f2a26;border-radius:14px;padding:12px;text-align:center}
-#workList button{margin:4px}@media (max-height:480px){#workBtn{bottom:140px;right:150px}}</style>`);
+#workText{white-space:pre-line}#workList button{margin:4px}@media (max-height:480px){#workBtn{bottom:140px;right:150px}}</style>`);
     document.body.insertAdjacentHTML("beforeend", '<button id="workBtn">شروع کار</button><div id="work"><div id="workBox"><p id="workText"></p><div id="workList"></div><button id="workClose">بستن</button></div></div>');
     const el = (i) => document.getElementById(i);
     const close = () => {
@@ -3065,13 +3070,40 @@
       }]));
       draw();
     }
+    function desk() {
+      const yes = (text, ok, a, b) => show("💻 " + text, [[a, () => ok ? done() : wrong()], [b, () => ok ? wrong() : done()]]);
+      const k = rand2(4);
+      if (k === 0) {
+        const d = Array.from({ length: 9 }, () => rand2(10)), r = d.reduce((s, v, i) => s + v * (10 - i), 0) % 11, right = r < 2 ? r : 11 - r, ok = Math.random() < 0.5;
+        yes(`افتتاح حساب. کد ملی: ${d.join("")}${ok ? right : (right + 1 + rand2(9)) % 10}
+رقم‌های اول تا نهم را در ۱۰ تا ۲ ضرب و جمع کن؛ باقی‌مانده بر ۱۱ اگر کمتر از ۲ بود همان رقم آخر است، وگرنه ۱۱ منهای آن.`, ok, "حساب باز کن", "کد ملی نامعتبر");
+      } else if (k === 1) {
+        const n = 2 + rand2(8), bad = rand2(4);
+        yes(`نقد کردن چک
+مبلغ عددی: ${toman(n * 1e6)}
+مبلغ حروفی: ${["دو", "سه", "چهار", "پنج", "شش", "هفت", "هشت", "نه", "ده"][n - 2 + (bad === 1 ? 1 : 0)]} میلیون تومان
+تاریخ سررسید: ${bad === 2 ? "ماه آینده" : "امروز"}
+امضا: ${bad === 3 ? "با نمونه فرق دارد" : "مطابق نمونه"}`, bad === 0, "پرداخت", "برگشت بزن");
+      } else if (k === 2) {
+        const pay = (10 + rand2(20)) * 1e6, loan = (5 + rand2(20)) * 1e7, months = [12, 24, 36][rand2(3)], part2 = loan * 1.04 / months;
+        yes(`درخواست وام ${toman(loan)}، ${fa3(months)} ماهه، کارمزد ۴٪
+حقوق ماهانه: ${toman(pay)}
+قانون: قسط حداکثر ۴۰٪ حقوق`, part2 <= pay * 0.4, "تأیید وام", "رد وام");
+      } else {
+        const a = 1 + rand2(20), b = 1 + rand2(20), c = 1 + rand2(30), total = a * 1e5 + b * 5e4 + c * 1e4;
+        show(`💻 تراز صندوق
+${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${fa3(c)} تا ۱۰ هزاری
+جمع را به تومان وارد کن:`, [["ثبت", () => {
+          const v = el("workList").querySelector("input").value.replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\D/g, "");
+          Number(v) === total ? done() : wrong();
+        }]]);
+        el("workList").prepend(Object.assign(document.createElement("input"), { inputMode: "numeric" }));
+      }
+    }
     function work() {
       if (ban > 0) return say2(`تعلیق هستی: ${fa3(Math.ceil(ban))} ثانیه`);
       if (rest > 0) return say2("مشتری بعدی هنوز نرسیده");
-      if (id2 === "banker") {
-        const n = (1 + rand2(9)) * 1e5, b = n + (1 + rand2(20)) * 1e5;
-        ask(`موجودی مشتری ${toman(b)} است و ${toman(n)} برداشت می‌کند. چقدر می‌ماند؟`, b - n, 1e5);
-      }
+      if (id2 === "banker") desk();
       if (id2 === "fruit") {
         const k = 2 + rand2(5), [name, price] = [["سیب", 6e4], ["موز", 11e4], ["انار", 9e4], ["پرتقال", 7e4]][rand2(4)];
         ask(`مشتری ${fa3(k)} کیلو ${name} می‌خواهد، کیلویی ${toman(price)}. جمعش؟`, k * price, price);
@@ -3109,7 +3141,7 @@
     };
     const near = () => {
       const p = player(), q2 = nearest();
-      return !p.car && !p.ride && q2 && Math.hypot(p.x - q2.x, p.z - q2.z) < 3.5;
+      return !p.car && !p.ride && q2 && Math.hypot(p.x - q2.x, p.z - q2.z) < (id2 === "fruit" || id2 === "farmer" ? 3.5 : 2);
     };
     return {
       get id() {
@@ -3126,6 +3158,7 @@
       },
       done,
       nearest,
+      near,
       // برمی‌گرداند true اگر گزارش پلیس رسیدگی شد
       tick(dt, marker2) {
         rest -= dt;
@@ -3166,6 +3199,185 @@
         ban = s.ban || 0;
       }
     };
+  }
+
+  // social.js
+  function createService({ net: net2, me, job, atWork, earn, say: say2 }) {
+    const seen = {}, pending = /* @__PURE__ */ new Map(), queue = [];
+    document.body.insertAdjacentHTML("beforeend", '<div id="orders" style="position:fixed;top:90px;left:8px;z-index:11;max-width:260px"></div>');
+    const send = (m) => net2()?.door?.({ t: "svc", from: me().name, ...m });
+    const draw = () => document.getElementById("orders").replaceChildren(...queue.map((q2) => {
+      const d = document.createElement("div");
+      d.style.cssText = "background:#000c;border-radius:8px;padding:8px;margin:4px";
+      d.append(`${q2.from}: ${q2.text} `, ...[["انجام بده", "ok"], ["رد", "no"]].map(([t, k]) => Object.assign(document.createElement("button"), { textContent: t, onclick: () => {
+        if (k === "ok" && !atWork()) return say2("اول برو پشت پیشخوان");
+        queue.splice(queue.indexOf(q2), 1);
+        send({ k, to: q2.from, id: q2.id });
+        draw();
+      } })));
+      return d;
+    }));
+    setInterval(() => {
+      if (me() && atWork()) send({ k: "here", job: job() });
+    }, 3e3);
+    const who = (j) => seen[j] && Date.now() - seen[j].at < 8e3 ? seen[j].name : null;
+    return {
+      who,
+      // اگر کارمندِ بازیکن سر کار باشد درخواست برایش می‌رود، وگرنه همان لحظه انجام می‌شود
+      request(j, text, price, go) {
+        const to = who(j);
+        if (!to) return go();
+        const id2 = Math.random().toString(36).slice(2);
+        pending.set(id2, { go, price, to });
+        send({ k: "req", to, id: id2, text, price });
+        say2(`درخواستت برای ${to} رفت؛ منتظر باش`);
+      },
+      receive(m) {
+        if (m.k === "here") {
+          seen[m.job] = { name: m.from, at: Date.now() };
+          return;
+        }
+        if (m.to !== me()?.name) return;
+        if (m.k === "req") {
+          queue.push(m);
+          draw();
+          say2(`مشتری داری: ${m.from}`);
+        }
+        if (m.k === "paid") {
+          earn(Number(m.price) || 0);
+          say2(`${toman(m.price)} از ${m.from} گرفتی`);
+        }
+        const p = pending.get(m.id);
+        if (!p || p.to !== m.from) return;
+        pending.delete(m.id);
+        if (m.k === "no") return say2(`${m.from} درخواستت را رد کرد`);
+        if (m.k === "ok") {
+          p.go();
+          send({ k: "paid", to: m.from, price: p.price || 1e5 });
+        }
+      }
+    };
+  }
+
+  // bigmap.js
+  function createBigMap({ cities, BLOCK: BLOCK2, riverX: riverX2, places, player, mark }) {
+    const nodes = [], at2 = /* @__PURE__ */ new Map();
+    cities.forEach((c, n) => {
+      for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+        const p = { x: c.ox + i * BLOCK2, z: j * BLOCK2, next: [] };
+        at2.set(n + "," + i + "," + j, p);
+        nodes.push(p);
+        for (const q2 of [at2.get(n + "," + (i - 1) + "," + j), at2.get(n + "," + i + "," + (j - 1))]) if (q2) {
+          p.next.push(q2);
+          q2.next.push(p);
+        }
+      }
+    });
+    const A = at2.get("0," + cities[0].i1 + ",0"), B2 = at2.get("1," + cities[1].i0 + ",0");
+    A.next.push(B2);
+    B2.next.push(A);
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), near = (p) => nodes.reduce((a, b) => dist(b, p) < dist(a, p) ? b : a);
+    let goal = null, path2 = [], t = 0;
+    function route3() {
+      const s = near(player()), e = near(goal), cost = /* @__PURE__ */ new Map([[s, 0]]), from = /* @__PURE__ */ new Map(), todo = /* @__PURE__ */ new Set([s]);
+      while (todo.size) {
+        let u;
+        for (const n of todo) if (!u || cost.get(n) < cost.get(u)) u = n;
+        todo.delete(u);
+        if (u === e) break;
+        for (const v of u.next) {
+          const d = cost.get(u) + dist(u, v);
+          if (!(cost.get(v) <= d)) {
+            cost.set(v, d);
+            from.set(v, u);
+            todo.add(v);
+          }
+        }
+      }
+      path2 = [goal];
+      for (let n = e; n; n = from.get(n)) path2.unshift(n);
+      path2.unshift(player());
+    }
+    document.body.insertAdjacentHTML("beforeend", '<div id="big" style="display:none;position:fixed;inset:0;z-index:13;background:#1b211f;text-align:center"><canvas id="bigC" style="max-width:100%;max-height:85%"></canvas><div>روی نقشه بزن تا مارک بگذاری <button id="bigClear">حذف مارک</button> <button id="bigClose">بستن</button></div></div>');
+    const el = (i) => document.getElementById(i), cv2 = el("bigC"), g = cv2.getContext("2d");
+    const x0 = cities[0].x0 - 40, z0 = cities[0].z0 - 40, W = cities[1].x1 + 40 - x0, H3 = cities[0].z1 + 40 - z0, S = 1100 / W;
+    cv2.width = 1100;
+    cv2.height = H3 * S;
+    const line = (pts, color, w) => {
+      g.strokeStyle = color;
+      g.lineWidth = w;
+      g.beginPath();
+      pts.forEach((p, i) => i ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z));
+      g.stroke();
+    };
+    const overlay = (ctx) => {
+      if (!goal) return;
+      ctx.strokeStyle = "#c45cff";
+      ctx.lineWidth = 8;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      path2.forEach((p) => ctx.lineTo(p.x, p.z));
+      ctx.stroke();
+      ctx.fillStyle = "#c45cff";
+      ctx.beginPath();
+      ctx.arc(goal.x, goal.z, 14, 0, 7);
+      ctx.fill();
+    };
+    function draw() {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, cv2.width, cv2.height);
+      g.setTransform(S, 0, 0, S, -x0 * S, -z0 * S);
+      const river = [];
+      for (let z = z0; z <= z0 + H3; z += 20) river.push({ x: riverX2(z), z });
+      line(river, "#3aa0d0", 68);
+      for (const n of nodes) for (const m of n.next) line([n, m], "#888", 14);
+      overlay(g);
+      g.textAlign = "center";
+      g.font = "bold 26px Tahoma";
+      for (const [name, p2] of places()) {
+        g.fillStyle = "#ffd23f";
+        g.fillRect(p2.x - 8, p2.z - 8, 16, 16);
+        g.fillStyle = "#fff";
+        g.fillText(name, p2.x, p2.z - 14);
+      }
+      const p = player();
+      g.fillStyle = "#ff4d4d";
+      g.beginPath();
+      g.arc(p.x, p.z, 14, 0, 7);
+      g.fill();
+    }
+    const show = (v) => {
+      el("big").style.display = v ? "block" : "none";
+      if (v) draw();
+    };
+    const set = (p) => {
+      goal = p;
+      if (p) route3();
+      else path2 = [];
+      mark(p);
+      draw();
+    };
+    const mini = el("map");
+    mini.style.pointerEvents = "auto";
+    mini.style.cursor = "pointer";
+    mini.onclick = () => show(true);
+    cv2.onclick = (e) => {
+      const r = cv2.getBoundingClientRect();
+      set({ x: x0 + (e.clientX - r.left) / r.width * W, z: z0 + (e.clientY - r.top) / r.height * H3 });
+    };
+    el("bigClear").onclick = () => set(null);
+    el("bigClose").onclick = () => show(false);
+    addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.code === "KeyM") show(el("big").style.display === "none");
+      if (e.code === "Escape") show(false);
+    });
+    return { overlay, tick(dt) {
+      if (!goal || (t += dt) < 0.5) return;
+      t = 0;
+      if (dist(player(), goal) < 8) set(null);
+      else route3();
+    } };
   }
 
   // bank.js
@@ -3225,12 +3437,13 @@
       sign("خودپرداز", ax, 2.35, az, 1.4);
     }
   }
-  function createBank({ scene: scene2, teller: teller2, nameTag: nameTag2, player, cash, addCash, jobs: jobs2, ready, say: say2, save, send, claim: claim2 }) {
+  function createBank({ scene: scene2, teller: teller2, nameTag: nameTag2, player, cash, addCash, jobs: jobs2, ready, say: say2, save, send, claim: claim2, gate }) {
     let B2 = { bal: 0, sav: 0, debt: 0, t: 0, log: [] }, open = null, busy2 = false;
     teller2.position.set(BANK.x, 0, BANK.z - 3.2);
     const tag2 = nameTag2("کارمند بانک");
     tag2.position.set(BANK.x, 2.15, BANK.z - 3.2);
     scene2.add(tag2);
+    teller2.userData.tag = tag2;
     const log = (what, n) => {
       B2.log.unshift([what, Math.floor(n)]);
       B2.log.length = Math.min(B2.log.length, 10);
@@ -3358,7 +3571,14 @@
     };
     el("bankBtn").onclick = () => show(near());
     el("bankClose").onclick = () => show(null);
-    for (const b of el("bankBox").querySelectorAll("[data-op]")) b.onclick = () => run(b.dataset.op);
+    for (const b of el("bankBox").querySelectorAll("[data-op]")) b.onclick = () => {
+      const v = el("bankSum").value, to = el("bankTo").value, go = () => {
+        el("bankSum").value = v;
+        el("bankTo").value = to;
+        run(b.dataset.op);
+      };
+      open === "bank" && v ? gate(`${b.textContent} — ${v}`, go) : go();
+    };
     addEventListener("keydown", (e) => {
       if (e.code === "Escape") return show(null);
       if (e.target.tagName === "INPUT" || e.code !== "KeyE" || e.repeat) return;
@@ -3551,8 +3771,6 @@
     for (const s of [-1, 1]) {
       box2(half * 2, 0.09, W, tone, x, 0.01, z + s * (half - W / 2));
       box2(W, 0.09, (half - W) * 2, tone, x + s * (half - W / 2), 0.01, z);
-      box2(half * 2, 0.14, 0.18, 9276037, x, 0.02, z + s * (half - 0.05));
-      box2(0.18, 0.14, half * 2, 9276037, x + s * (half - 0.05), 0.02, z);
     }
   }
   var WHITE2 = 16053486;
@@ -3850,6 +4068,31 @@
       sideTrees(cx, cz);
     }
   }
+  var yard = (x, z0, half, depth) => ({ x0: x - half, x1: x + half, z0, z1: z0 + depth });
+  var YARDS = [
+    ...[[CITY_A, OLD_PUMP], [CITY_B, NEW_PUMP]].map(([c, p]) => yard(c.ox + (p.i + 0.5) * BLOCK, p.j * BLOCK + 8, 15, 29)),
+    yard(TAXI.x, TAXI.j * BLOCK + 8, 14, 21),
+    // تاکسیرانی
+    yard((STATION.i + 0.5) * BLOCK, STATION.j * BLOCK + 8, 13, 18),
+    // پارکینگ کلانتری
+    yard(SHOP.x, SHOP.j * BLOCK + 8, 16, 77)
+    // بنگاه ماشین
+  ];
+  var inYard = (x, z) => YARDS.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+  function offRoad(x, z) {
+    const c = CITIES.find((c2) => x > c2.x0 && x < c2.x1 && z > c2.z0 && z < c2.z1);
+    if (!c || inYard(x, z)) return 0;
+    const gap = (v) => Math.abs(v - Math.round(v / BLOCK) * BLOCK);
+    return Math.min(gap(x - c.ox), gap(z)) - (ROAD / 2 - 0.9);
+  }
+  for (const c of CITIES) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
+    const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2;
+    for (let k = 0; k < half * 2 / 3; k++) for (const s of [-1, 1]) {
+      const u = -half + 1.5 + k * 3, color = k % 2 ? 15856108 : 3487805;
+      if (!inYard(x + u, z + s * (half - 0.15))) box2(3, 0.24, 0.3, color, x + u, 0.12, z + s * (half - 0.15));
+      if (!inYard(x + s * (half - 0.15), z + u)) box2(0.3, 0.24, 3, color, x + s * (half - 0.15), 0.12, z + u);
+    }
+  }
   for (let z = -420; z <= 420; z += 19) for (const side of [-1, 1]) if (Math.abs(z) > 20) tree(riverX(z) + side * (RIVER_HALF + 11), z);
   for (const [x, z] of [[85.4, 52], [474.6, 52]]) {
     box2(1.2, 0.9, 2.6, 9067058, x, 0.45, z);
@@ -4125,6 +4368,7 @@
     }
     return list;
   }
+  var dealerBank = teller;
   var bank = createBank({
     scene,
     teller,
@@ -4139,7 +4383,8 @@
     say: (t) => say(t),
     save: () => keepProgress(),
     send: sendMoney2,
-    claim: claimMoney2
+    claim: claimMoney2,
+    gate: (text, go) => service.request("banker", text, 0, go)
   });
   var shop = createShop({
     blocked: (x, z) => collide(x, z, 1, 0),
@@ -4172,6 +4417,7 @@
     say: (t) => say(t),
     save: () => keepProgress(),
     starve: () => starve(),
+    ask: (j, t, price, go) => service.request(j, t, price, go),
     pay: (n) => {
       const c = Math.min(n, M2.money);
       M2.money -= c;
@@ -4270,6 +4516,8 @@
     M2.money -= c;
     if (n > c) bank.charge(Math.min(n - c, bank.balance));
   };
+  var service;
+  var atCounter = () => ["banker", "market", "chef"].includes(jobs.id) && jobs.near();
   var jobs = createJobs({
     player: () => P,
     say: (t) => say(t),
@@ -4281,14 +4529,28 @@
     },
     places: {
       post: [POST],
-      banker: [BANK],
+      banker: [{ x: BANK.x, z: BANK.z - 3.2 }],
       fruit: [{ x: 83.5, z: 52 }, { x: 472.7, z: 52 }],
       farmer: [FARM],
       taxi: [TAXI],
-      chef: FOOD_PLACES.filter((f) => f.kind === "restaurant"),
-      market: FOOD_PLACES.filter((f) => f.kind === "market")
+      chef: FOOD_PLACES.filter((f) => f.kind === "restaurant").map((f) => ({ x: f.x, z: f.z - 3.4 })),
+      market: FOOD_PLACES.filter((f) => f.kind === "market").map((f) => ({ x: f.x, z: f.z - 3.4 }))
     }
   });
+  service = createService({
+    net: () => net,
+    me: () => user,
+    job: () => jobs.id,
+    atWork: atCounter,
+    say: (t) => say(t),
+    earn: (n) => {
+      M2.money += n;
+      jobs.done(0);
+      M2.done++;
+    }
+  });
+  box2(0.9, 0.55, 0.08, 1842980, BANK.x + 1, 1.55, BANK.z - 2.2);
+  box2(0.12, 0.25, 0.12, 1842980, BANK.x + 1, 1.18, BANK.z - 2.2);
   var marker = new THREE5.Group();
   var beam = new THREE5.Mesh(new THREE5.CylinderGeometry(2.2, 2.2, 40, 16, 1, true), new THREE5.MeshBasicMaterial({ color: 16765503, transparent: true, opacity: 0.35, side: THREE5.DoubleSide, depthWrite: false }));
   beam.position.y = 20;
@@ -4510,7 +4772,7 @@
       inUse.delete(o.car);
     },
     message: say,
-    door: (m) => home.receive(m)
+    door: (m) => m.t === "svc" ? service.receive(m) : home.receive(m)
   };
   function moveOthers(dt) {
     inUse.clear();
@@ -4777,6 +5039,8 @@
     for (const s of [1, -1]) {
       const px = x + fx * s, pz = z + fz * s;
       if (collide(px, pz, 1.05, groundH(px, pz) + 0.3)) return true;
+      const off = offRoad(px, pz);
+      if (off > 0 && off > offRoad(car.g.position.x + fx * s, car.g.position.z + fz * s) + 1e-6) return true;
       for (const o of parked.concat(traffic, police.cars())) {
         if (o === car) continue;
         const d = Math.hypot(o.g.position.x - px, o.g.position.z - pz);
@@ -5145,6 +5409,7 @@
     if (inUse.has(best)) return say("این ماشین دست بازیکن دیگری است");
     if (best.locked) return say("این ماشین توقیف است");
     if (shop.foreign(best)) return say("این ماشین مال بازیکن دیگری است");
+    if (traffic.includes(best) || jobs.id !== "taxi" && officeCabs.some((o) => o.car === best)) police.crime("theft", P);
     claim(best);
     P.car = best;
     best.v = 0;
@@ -5336,11 +5601,37 @@
     camera.position.set(cx, Math.max(groundH(cx, cz) + 0.8, ty + Math.sin(camPitch) * d), cz);
     camera.lookAt(P.x, ty, P.z);
   }
+  var wayPin = new THREE5.Mesh(new THREE5.CylinderGeometry(1, 1, 40, 12, 1, true), new THREE5.MeshBasicMaterial({ color: 12868863, transparent: true, opacity: 0.4, side: THREE5.DoubleSide, depthWrite: false }));
+  wayPin.visible = false;
+  scene.add(wayPin);
+  var bigMap = createBigMap({
+    cities: CITIES,
+    BLOCK,
+    riverX,
+    player: () => P,
+    mark: (p) => {
+      wayPin.visible = !!p;
+      if (p) wayPin.position.set(p.x, groundH(p.x, p.z) + 20, p.z);
+    },
+    places: () => [
+      ["بانک", BANK],
+      ["بیمارستان", HOSPITAL],
+      ["کلانتری", STATION],
+      ["تاکسیرانی", TAXI],
+      ["پست", POST],
+      ["بنگاه", SHOP],
+      ...myHome ? [["خانه‌ی تو", myHome]] : [],
+      ...FOOD_PLACES.map((f) => [f.kind === "market" ? "سوپرمارکت" : "رستوران", f])
+    ]
+  });
+  var mapT = 0;
   var map = $("map").getContext("2d");
   var MS = 0.45;
   var touch = matchMedia("(pointer:coarse)").matches;
   function hud() {
     jobs.hud(paused);
+    bigMap.tick((performance.now() - mapT) / 1e3 > 0.5 ? (mapT = performance.now(), 0.5) : 0);
+    if (dealerBank) dealerBank.visible = dealerBank.userData.tag.visible = !(jobs.id === "banker" && jobs.near()) && !service.who("banker");
     shop.hud(paused);
     bank.hud(paused);
     home.hud(paused);
@@ -5414,6 +5705,7 @@
     map.moveTo(CITY_A.x1, 0);
     map.lineTo(CITY_B.x0, 0);
     map.stroke();
+    bigMap.overlay(map);
     const dot = (x, z, c, r) => {
       map.fillStyle = c;
       map.beginPath();
