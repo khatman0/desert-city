@@ -350,9 +350,9 @@
     g.arms = ["l", "r"].map((side) => {
       const shoulder = at2("upperarm_" + side), elbow = at2("lowerarm_" + side), hand = at2("hand_" + side);
       const out = Math.sign(hand.x - shoulder.x);
-      const turn = (from, to) => new THREE3.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
-      const upper = turn(elbow.clone().sub(shoulder), new THREE3.Vector3(out * 0.14, -1, 0));
-      const lower = turn(hand.clone().sub(elbow), new THREE3.Vector3(out * 0.04, -1, 0.1));
+      const turn2 = (from, to) => new THREE3.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+      const upper = turn2(elbow.clone().sub(shoulder), new THREE3.Vector3(out * 0.14, -1, 0));
+      const lower = turn2(hand.clone().sub(elbow), new THREE3.Vector3(out * 0.04, -1, 0.1));
       return { upper, lower, inv: upper.clone().invert() };
     });
     g.legs = ["l", "r"].map((side) => {
@@ -531,7 +531,7 @@
       others.delete(k);
     };
     channel.on("broadcast", { event: "pos" }, ({ payload: p }) => {
-      if (!p || !Array.isArray(p.s) || p.s.length < 6 || p.s.length > 37 || !p.s.every(Number.isFinite) || typeof p.n !== "string") return;
+      if (!p || !Array.isArray(p.s) || p.s.length < 18 || p.s.length > 64 || !p.s.every(Number.isFinite) || typeof p.n !== "string") return;
       let o = others.get(p.id);
       if (!o) {
         o = world2.add(p.n.slice(0, 16), p.c, p.s);
@@ -541,7 +541,7 @@
       }
       o.target = p.s;
       o.seen = Date.now();
-    }).on("broadcast", { event: "bye" }, ({ payload }) => {
+    }).on("broadcast", { event: "world" }, ({ payload }) => world2.world(payload?.w)).on("broadcast", { event: "bye" }, ({ payload }) => {
       if (others.has(payload?.id)) drop(payload.id);
     }).subscribe(async (status) => {
       ready = status === "SUBSCRIBED";
@@ -560,7 +560,12 @@
       fresh = false;
       channel.send({ type: "broadcast", event: "pos", payload: { id: id2, n: me.name, c: me.character, s } });
     }, 100);
+    const worldTimer = setInterval(() => {
+      const w = ready && world2.snapshot();
+      if (w) channel.send({ type: "broadcast", event: "world", payload: { w } });
+    }, 250);
     return { others, close: () => {
+      clearInterval(worldTimer);
       clearInterval(timer);
       channel.send({ type: "broadcast", event: "bye", payload: { id: id2 } });
       db.removeChannel(channel);
@@ -708,10 +713,16 @@
       ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
       ws.onopen = () => {
         ws.send(JSON.stringify({ token: token2 }));
-        timer = setInterval(() => ws.send(JSON.stringify({ s: world2.state() })), 100);
+        let n = 0;
+        timer = setInterval(() => {
+          ws.send(JSON.stringify({ s: world2.state() }));
+          const w = ++n % 2 === 0 && world2.snapshot();
+          if (w) ws.send(JSON.stringify({ w }));
+        }, 100);
       };
       ws.onmessage = (e) => {
         const list = JSON.parse(e.data), seen = /* @__PURE__ */ new Set();
+        if (list.w) return world2.world(list.w);
         for (const p of list) {
           seen.add(p.id);
           let o = others.get(p.id);
@@ -1040,7 +1051,7 @@
       if (!s) continue;
       const car = cars.make(PAINT[k % PAINT.length], s.x, s.z, s.yaw);
       car.spot = s;
-      const p = add2("driver", k % 2 ? "راننده‌ی تاکسی" : "کارمند", 0, 0, { car });
+      const p = add2("driver", "کارمند", 0, 0, { car });
       p.g.position.set(beside(car).x, 0, beside(car).z);
       car.owner = p;
     }
@@ -1220,8 +1231,30 @@
         if (p.job === "sweep") gesture2(g, p.t, "sweep");
       }
     }
+    function adopt(traffic2) {
+      for (const p of people) {
+        const hidden = p.state === "inside" || p.state === "drive";
+        p.way = [];
+        p.crossing = p.leaving = false;
+        p.down = 0;
+        p.dead = false;
+        p.g.rotation.x = 0;
+        p.timer = rand(1, 8);
+        if (p.job === "driver") {
+          const car = p.car;
+          if (car && traffic2.includes(car) && car.spot) car.owner = p;
+          else p.car = null;
+        }
+        if (hidden) {
+          const c = cities[p.g.position.x > 376 ? 1 : 0];
+          p.door = doorsIn(c).reduce((a, b) => Math.hypot(a.x - p.g.position.x, a.z - p.g.position.z) < Math.hypot(b.x - p.g.position.x, b.z - p.g.position.z) ? a : b);
+          p.state = "inside";
+        } else p.state = "idle";
+        if (p.job === "shop") p.door = p.post;
+      }
+    }
     const outdoors = () => people.filter((p) => p.state !== "inside" && p.state !== "drive");
-    return { people, update: update2, outdoors, beside };
+    return { people, update: update2, outdoors, beside, freeSpot, adopt };
   }
 
   // police.js
@@ -1398,7 +1431,7 @@
       if (!S.fled && moving && (S.grace -= dt) <= 0) {
         S.fled = true;
         S.stars = Math.min(MAX_STARS, Math.max(2, S.stars + (S.stars === 1 ? 1 : 0)));
-        say2("داری فرار می‌کنی! ماشینت توقیف می‌شود");
+        say2("داری فرار می‌کنی! اگر بگیرنت ماشینت توقیف می‌شود");
       }
       if (S.fled && P2.car) S.car = P2.car;
       for (const u of [...units]) if (flat2(pos(u.car), P2) > 340 || units.indexOf(u) >= S.stars) remove(u);
@@ -1525,9 +1558,345 @@
     };
   }
 
+  // taxi.js
+  var YELLOW = 16171548;
+  var fare = (metres) => Math.max(5, Math.min(30, Math.round(metres / 20)));
+  var any2 = (list) => list[Math.floor(Math.random() * list.length)];
+  var away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  var length = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
+  function createTaxis({ scene: scene2, cities, life: life2, traffic: traffic2, makeCar: makeCar2, spawnNPC: spawnNPC2, pose: pose2, nameTag: nameTag2 }) {
+    let made = 0;
+    function person2() {
+      const g = spawnNPC2(made++);
+      scene2.add(g);
+      g.visible = false;
+      return { g, t: 0 };
+    }
+    const kerb = (s) => life2.beside({ g: { position: s }, yaw: s.yaw });
+    function walk(p, to, dt, speed = 2.6) {
+      p.moving = true;
+      const at2 = p.g.position, d = away(at2, to);
+      if (d < 0.15) {
+        p.moving = false;
+        pose2(p.g, p.t, 0);
+        return true;
+      }
+      const step = Math.min(d, speed * dt);
+      at2.x += (to.x - at2.x) / d * step;
+      at2.z += (to.z - at2.z) / d * step;
+      p.g.rotation.y = Math.atan2(to.x - at2.x, to.z - at2.z);
+      p.t += dt * 7;
+      pose2(p.g, p.t, 0.7);
+      return false;
+    }
+    const show = (p, s) => {
+      const k = kerb(s);
+      p.g.position.set(k.x, 0, k.z);
+      p.g.visible = true;
+      p.g.rotation.y = s.yaw + Math.PI / 2;
+      pose2(p.g, 0, 0);
+    };
+    function findSpot(from, min, max, city) {
+      for (let i = 0; i < 60; i++) {
+        const s = life2.freeSpot(city || any2(cities));
+        if (!s) continue;
+        const d = length(from, s);
+        if (d >= min && d <= max) return s;
+      }
+      return life2.freeSpot(city || any2(cities));
+    }
+    const cabs = [];
+    const riders2 = [0, 1, 2, 3, 4].map(() => ({ ...person2(), busy: false, moving: false }));
+    function newCab(city) {
+      const s = life2.freeSpot(city), rider2 = riders2.find((r) => !cabs.some((c) => c.rider === r));
+      if (!s || !rider2) return false;
+      const car = makeCar2(YELLOW, s.x, s.z, s.yaw, "taxi");
+      car.spot = s;
+      traffic2.push(car);
+      cabs.push({ car, city, rider: rider2, state: "idle", timer: 1 + Math.random() * 6 });
+      return true;
+    }
+    for (const k of [0, 0, 1, 1, 1]) newCab(cities[k]);
+    function adopt() {
+      cabs.length = 0;
+      for (const r of riders2) {
+        r.busy = r.g.visible = false;
+      }
+      for (const car of traffic2) if (car.kind === "taxi" && car.spot && cabs.length < 5)
+        cabs.push({ car, city: cities[car.g.position.x > 376 ? 1 : 0], rider: riders2[cabs.length], state: "idle", timer: 2 + Math.random() * 6 });
+    }
+    let refill = 30;
+    function workCab(c, dt) {
+      const car = c.car, p = c.rider;
+      c.timer -= dt;
+      if (c.state === "idle" && c.timer < 0) {
+        const pickup = findSpot(car.spot, 40, 300, c.city);
+        if (!pickup) return void (c.timer = 3);
+        c.pickup = pickup;
+        show(p, pickup);
+        c.state = "go";
+        driveTo(car, pickup, () => {
+          c.state = "load";
+        });
+      } else if (c.state === "load") {
+        if (walk(p, car.g.position, dt)) return;
+        if (away(p.g.position, car.g.position) < 1.6) {
+          const dest = findSpot(car.spot, 120, 600, Math.random() < 0.75 ? c.city : void 0);
+          if (!dest) return;
+          p.g.visible = false;
+          c.state = "ride";
+          driveTo(car, dest, () => {
+            c.state = "unload";
+            c.timer = 6;
+            show(p, dest);
+            c.off = { x: kerb(dest).x + Math.sin(dest.yaw) * 14, z: kerb(dest).z + Math.cos(dest.yaw) * 14 };
+          });
+        }
+      } else if (c.state === "unload") {
+        walk(p, c.off, dt, 1.4);
+        if (c.timer < 0) {
+          p.g.visible = false;
+          c.state = "idle";
+          c.timer = 2 + Math.random() * 6;
+          c.city = cities[car.g.position.x > 376 ? 1 : 0];
+        }
+      }
+    }
+    const rider = person2(), label = nameTag2("مسافر");
+    label.visible = false;
+    scene2.add(label);
+    const job = { on: false, phase: "pickup", spot: null, from: null, leaving: 0, count: 0, earned: 0 };
+    function nextCall(from) {
+      const s = findSpot(from, 60, 380, cities[from.x > 376 ? 1 : 0]);
+      if (!s) return false;
+      job.phase = "pickup";
+      job.spot = s;
+      return true;
+    }
+    function start(P2) {
+      job.count = job.earned = 0;
+      job.leaving = 0;
+      rider.g.visible = false;
+      if (!nextCall(P2)) return false;
+      show(rider, job.spot);
+      job.on = true;
+      return true;
+    }
+    function stop() {
+      job.on = false;
+      job.spot = null;
+      rider.g.visible = label.visible = false;
+    }
+    function work(P2, dt) {
+      if (!job.on) return;
+      const car = P2.car, stopped = car && Math.abs(car.v) < 1.5, near = car && away(car.g.position, job.spot) < 10;
+      if (job.leaving > 0) {
+        walk(rider, job.off, dt, 1.4);
+        if ((job.leaving -= dt) <= 0) show(rider, job.spot);
+      }
+      if (job.phase === "pickup" && job.leaving <= 0 && stopped && near) {
+        if (!walk(rider, car.g.position, dt, 3.5) || away(rider.g.position, car.g.position) > 1.8) return;
+        const dest = findSpot(job.spot, 100, 600, Math.random() < 0.75 ? cities[job.spot.x > 376 ? 1 : 0] : void 0);
+        if (!dest) return;
+        rider.g.visible = false;
+        job.from = job.spot;
+        job.spot = dest;
+        job.phase = "drop";
+        return "picked";
+      }
+      if (job.phase === "drop" && stopped && near) {
+        const pay = fare(length(job.from, job.spot)), here = job.spot, k = kerb(here);
+        job.count++;
+        job.earned += pay;
+        show(rider, here);
+        job.off = { x: k.x + Math.sin(here.yaw) * 14, z: k.z + Math.cos(here.yaw) * 14 };
+        job.leaving = 4;
+        nextCall(P2);
+        return pay;
+      }
+    }
+    function drive(dt) {
+      for (const c of [...cabs]) {
+        if (!traffic2.includes(c.car)) {
+          c.rider.busy = c.rider.g.visible = false;
+          cabs.splice(cabs.indexOf(c), 1);
+          continue;
+        }
+        workCab(c, dt);
+        c.rider.busy = c.state === "go" || c.state === "load" || c.state === "unload";
+      }
+      if (traffic2.filter((c) => c.kind === "taxi").length < 5 && (refill -= dt) <= 0) {
+        newCab(any2(cities));
+        refill = 30;
+      }
+    }
+    function update2(dt, P2) {
+      for (const r of riders2) r.g.visible = r.busy && away(r.g.position, P2) < 130;
+      label.visible = job.on && rider.g.visible && job.phase === "pickup";
+      if (label.visible) label.position.set(rider.g.position.x, rider.g.position.y + 2.3, rider.g.position.z);
+    }
+    const passenger = () => [rider.g.position.x, rider.g.position.z, job.on && rider.g.visible ? 1 : 0];
+    return { job, start, stop, work, update: update2, drive, adopt, passenger, riders: riders2, cabs };
+  }
+
+  // sync.js
+  var PER_CAR = 9;
+  var PER_PERSON = 4;
+  var turn = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+  var r1 = (v) => Math.round(v * 10) / 10;
+  function createSync({ life: life2, taxis: taxis2, roads: roads2, traffic: traffic2, parked: parked2, models, makeCar: makeCar2, settle: settle2, pose: pose2 }) {
+    const cars = /* @__PURE__ */ new Map();
+    let top = -1, latest = null, fresh = false;
+    const register3 = (c, id2 = top + 1) => {
+      c.nid = id2;
+      top = Math.max(top, id2);
+      cars.set(id2, c);
+      return c;
+    };
+    [...parked2, ...traffic2].forEach((c) => register3(c));
+    const all = () => {
+      const list = traffic2.concat(parked2);
+      for (const c of list) if (c.nid === void 0) register3(c);
+      return list;
+    };
+    function snapshot() {
+      const list = all(), out = [list.length];
+      for (const c of list) out.push(
+        c.nid,
+        models.indexOf(c.kind),
+        c.color,
+        r1(c.g.position.x),
+        r1(c.g.position.z),
+        r1(c.yaw * 10) / 10,
+        r1(c.drive ? c.drive.v : c.v || 0),
+        (traffic2.includes(c) ? 1 : 0) + (c.locked ? 2 : 0),
+        Math.round(c.fuel)
+      );
+      const folk = [
+        ...life2.people.map((p) => ({ g: p.g, shown: p.state !== "inside" && p.state !== "drive", down: p.down > 0, moving: p.moving })),
+        ...taxis2.riders.map((r) => ({ g: r.g, shown: r.busy, down: false, moving: r.moving }))
+      ];
+      out.push(folk.length);
+      for (const f of folk) out.push(r1(f.g.position.x), r1(f.g.position.z), r1(f.g.rotation.y), (f.shown ? 1 : 0) + (f.down ? 2 : 0) + (f.moving ? 4 : 0));
+      return out;
+    }
+    function receive(w) {
+      if (!Array.isArray(w) || w.length > 4e3 || !w.every(Number.isFinite)) return;
+      latest = w;
+      fresh = true;
+    }
+    function follow(dt, player, mine2, snap = false) {
+      if (!latest) return;
+      const w = latest, k = snap ? 1 : Math.min(1, dt * 8);
+      let n = 1;
+      for (let i = 0; i < w[0]; i++, n += PER_CAR) {
+        const [id2, model, color, x, z, yaw, v, flags, fuel] = w.slice(n, n + PER_CAR);
+        let c = cars.get(id2);
+        if (!c) {
+          c = register3(makeCar2(color, x, z, yaw, models[model] || "samand"), id2);
+          (flags & 1 ? traffic2 : parked2).push(c);
+        }
+        if (mine2(c)) continue;
+        const inTraffic = traffic2.indexOf(c);
+        if (flags & 1 && inTraffic < 0) {
+          const p = parked2.indexOf(c);
+          if (p > 9) {
+            parked2.splice(p, 1);
+            traffic2.push(c);
+          }
+        } else if (!(flags & 1) && inTraffic >= 0) {
+          traffic2.splice(inTraffic, 1);
+          parked2.push(c);
+          c.drive = null;
+        }
+        c.locked = !!(flags & 2);
+        c.fuel = fuel;
+        c.v = v;
+        if (c.drive) c.drive = null;
+        const at2 = c.g.position, f = Math.hypot(x - at2.x, z - at2.z) > 25 ? 1 : k, step = Math.hypot(x - at2.x, z - at2.z) * f;
+        if (step < 1e-3 && Math.abs(yaw - c.yaw) < 1e-3 && !fresh) continue;
+        at2.x += (x - at2.x) * f;
+        at2.z += (z - at2.z) * f;
+        c.yaw = turn(c.yaw, yaw, f);
+        settle2(c);
+        for (const wheel of c.wheels) wheel.spin.rotation.x += step / (c.radius || 0.36);
+        c.g.visible = Math.hypot(at2.x - player.x, at2.z - player.z) < 220;
+      }
+      const count = w[n++];
+      for (let i = 0; i < count; i++, n += PER_PERSON) {
+        const [x, z, rot, flags] = w.slice(n, n + PER_PERSON);
+        const p = life2.people[i], r = p ? null : taxis2.riders[i - life2.people.length], who = p || r;
+        if (!who) continue;
+        const g = who.g, shown = !!(flags & 1), down = !!(flags & 2) || (p?.hitUntil || 0) > performance.now(), moving = !!(flags & 4);
+        const f = Math.hypot(x - g.position.x, z - g.position.z) > 6 ? 1 : k;
+        g.position.x += (x - g.position.x) * f;
+        g.position.z += (z - g.position.z) * f;
+        g.rotation.y = turn(g.rotation.y, rot, f);
+        g.rotation.x = down ? -Math.PI / 2 : 0;
+        const d = Math.hypot(g.position.x - player.x, g.position.z - player.z);
+        g.visible = shown && d < 120;
+        if (p) {
+          p.state = shown ? "idle" : "inside";
+          p.down = down ? 1 : 0;
+          p.moving = moving;
+          p.tag.visible = g.visible && !down && d < 9;
+          p.tag.position.set(g.position.x, g.position.y + 2.05, g.position.z);
+        } else r.busy = shown;
+        if (g.visible && d < 70 && !down) {
+          who.t = (who.t || 0) + dt * (p?.job === "jog" ? 9 : 5);
+          pose2(g, who.t, moving ? 0.6 : 0);
+        }
+      }
+      fresh = false;
+    }
+    function locate(c) {
+      const { x, z } = c.g.position, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      let best = null, score = Infinity;
+      for (const a of roads2.nodes) for (const b of a.next) {
+        const len = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
+        const f = (x - a.x) * dx + (z - a.z) * dz, side = (x - a.x) * -dz + (z - a.z) * dx;
+        if (f < 0 || f > len || side < 0 || fx * dx + fz * dz < 0.3) continue;
+        if (side < score) {
+          score = side;
+          best = { a, b, f, side };
+        }
+      }
+      return best && best.side < 12 ? best : null;
+    }
+    function adopt(player) {
+      follow(0, player, () => false, true);
+      for (const c of traffic2) {
+        c.owner = null;
+        c.drive = null;
+        c.spot = null;
+        const l = locate(c);
+        if (!l) {
+          const a = roads2.nodes[c.nid % roads2.nodes.length];
+          startCruise(c, a, a.next[0], c.spec.cruise);
+          continue;
+        }
+        if (Math.abs(l.side - CURB) < 1.2 && c.v < 0.2 && l.f > STOP && l.f < 96 - STOP) {
+          c.spot = curbSpot(l.a, l.b, l.f);
+          continue;
+        }
+        const x = c.g.position.x, z = c.g.position.z;
+        startCruise(c, l.a, l.b, c.spec.cruise);
+        c.drive.s = Math.max(0, Math.min(c.drive.path.total - 0.1, l.f - STOP));
+        c.g.position.x = x;
+        c.g.position.z = z;
+        c.drive.v = c.v;
+      }
+      life2.adopt(traffic2);
+      taxis2.adopt();
+    }
+    return { cars, register: register3, snapshot, receive, follow, adopt };
+  }
+
   // game.js
   var import_BufferGeometryUtils = __toESM(require_BufferGeometryUtils());
   var $ = (id2) => document.getElementById(id2);
+  if (!$("fuelRow") && $("health")) $("health").insertAdjacentHTML("afterend", '<div id="fuelRow">بنزین: <b id="fuelText"></b><span id="fuelbar"><i id="fuel"></i></span></div>');
+  if (!$("job")) document.body.insertAdjacentHTML("beforeend", '<button id="job"></button>');
   var renderer = new THREE5.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   var quality = 1;
   var applyQuality = () => {
@@ -1788,6 +2157,55 @@
       scene.add(sign);
     }
   }
+  var TAXI = { i: 0, j: 0, x: 512, z: 26 };
+  function taxiOffice(cx, z0) {
+    const front2 = z0 + 16, bz = front2 + 6, DARK = 2764083, GLASS = 3104115;
+    box2(26, 8, 12, YELLOW, cx, 4, bz);
+    solid(cx, bz, 26, 12, 8);
+    box2(26.4, 0.8, 12.4, DARK, cx, 8.2, bz);
+    for (const y of [2.4, 5.6]) for (const u of [-9.5, -5, 5, 9.5]) box2(2.6, 1.7, 0.12, GLASS, cx + u, y, front2 - 0.05);
+    box2(3.2, 2.9, 0.14, GLASS, cx, 1.45, front2 - 0.06);
+    box2(8, 0.3, 2.2, DARK, cx, 3.3, front2 - 1.1);
+    for (let i = 0; i < 26; i++) box2(1, 0.5, 0.1, i % 2 ? DARK : 16777215, cx - 12.5 + i, 7.2, front2 - 0.04);
+    box2(28, 0.05, 15, 5593183, cx, 0.05, z0 + 7.5);
+    for (const u of [-12, -4, 4, 12]) box2(0.18, 0.02, 7, 16053486, cx + u, 0.09, z0 + 8);
+    const sign = nameTag("تاکسیرانی");
+    sign.material.depthTest = true;
+    sign.scale.multiplyScalar(5);
+    sign.position.set(cx, 10.4, front2);
+    scene.add(sign);
+  }
+  var OLD_PUMP = { i: -2, j: -1 };
+  var NEW_PUMP = { i: 1, j: 1 };
+  var pumps = [];
+  function petrolStation(cx, z0, wall, trim) {
+    const z = z0 + 10, DARK = 3356735, WHITE2 = 16053488;
+    box2(30, 0.05, 24, 5593183, cx, 0.05, z0 + 12);
+    for (const u of [-9, 9]) {
+      box2(0.6, 5, 0.6, WHITE2, cx + u, 2.5, z);
+      solid(cx + u, z, 0.6, 0.6, 5);
+    }
+    box2(22, 0.5, 11, WHITE2, cx, 5.25, z);
+    box2(22.2, 0.35, 11.2, trim, cx, 5.1, z);
+    for (const u of [-4, 4]) {
+      box2(1.6, 0.2, 2.4, 14209216, cx + u, 0.1, z);
+      box2(0.7, 1.6, 0.9, trim, cx + u, 1, z);
+      box2(0.72, 0.35, 0.6, DARK, cx + u, 1.4, z);
+      box2(0.08, 0.9, 0.08, DARK, cx + u + 0.42, 1, z + 0.3);
+      solid(cx + u, z, 0.8, 1, 1.9);
+    }
+    box2(16, 4, 7, wall, cx, 2, z0 + 24);
+    solid(cx, z0 + 24, 16, 7, 4);
+    box2(16.4, 0.4, 7.4, trim, cx, 4.2, z0 + 24);
+    box2(2.2, 2.6, 0.12, 3104115, cx, 1.3, z0 + 20.45);
+    for (const u of [-5, 5]) box2(3.6, 1.8, 0.12, 3104115, cx + u, 1.9, z0 + 20.45);
+    const sign = nameTag("پمپ بنزین");
+    sign.material.depthTest = true;
+    sign.scale.multiplyScalar(5);
+    sign.position.set(cx, 7, z - 5.6);
+    scene.add(sign);
+    pumps.push({ x: cx, z });
+  }
   var api = { THREE: THREE5, add, box: box2, solid, disc, rnd, pick };
   var homes = [];
   var doors = [];
@@ -1807,6 +2225,9 @@
       sideTrees(cx, cz);
     } else if (i === STATION.i && j === STATION.j) {
       station(cx, j * BLOCK + 26);
+      sideTrees(cx, cz);
+    } else if (i === OLD_PUMP.i && j === OLD_PUMP.j) {
+      petrolStation(cx, j * BLOCK + 13, 14268810, 2858138);
       sideTrees(cx, cz);
     } else if (i === 0 && j === 0) {
       disc(30, 7314261, cx, 0.02, cz);
@@ -1846,7 +2267,13 @@
   var B = CITY_B;
   for (let i = B.i0; i < B.i1; i++) for (let j = B.j0; j < B.j1; j++) {
     const cx = B.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK;
-    if (i === 2 && j === 0) {
+    if (i === TAXI.i && j === TAXI.j) {
+      taxiOffice(cx, j * BLOCK + 14);
+      sideTrees(cx, cz);
+    } else if (i === NEW_PUMP.i && j === NEW_PUMP.j) {
+      petrolStation(cx, j * BLOCK + 13, 15328474, 13912123);
+      sideTrees(cx, cz);
+    } else if (i === 2 && j === 0) {
       disc(30, 7314261, cx, 0.02, cz);
       box2(7, 26, 7, 15127210, cx, 13, cz);
       solid(cx, cz, 7, 7, 26);
@@ -1966,14 +2393,15 @@
   var tyreGeo = new THREE5.CylinderGeometry(0.48, 0.48, 0.36, 18).rotateZ(Math.PI / 2);
   var hubGeo = new THREE5.CylinderGeometry(0.22, 0.22, 0.4, 10).rotateZ(Math.PI / 2);
   var SPECS = {
-    peykan: { name: "پیکان", max: 16, boost: 20, acc: 9, cruise: 6.5 },
-    pickup: { name: "وانت", max: 17, boost: 22, acc: 10, cruise: 7 },
-    samand: { name: "سمند", max: 22, boost: 28, acc: 13, cruise: 8 },
-    p206: { name: "۲۰۶", max: 24, boost: 31, acc: 15, cruise: 8.5 },
-    suv: { name: "شاسی‌بلند", max: 23, boost: 29, acc: 12, cruise: 8 },
-    sport: { name: "اسپرت", max: 31, boost: 41, acc: 19, cruise: 10 },
-    police: { name: "پلیس", max: 28, boost: 33, acc: 14, cruise: 9 },
-    r8: { name: "R8 (ماشین خودت)", max: 33, boost: 46, acc: 21, cruise: 10 }
+    peykan: { seats: 4, name: "پیکان", max: 16, boost: 20, acc: 9, cruise: 6.5 },
+    pickup: { seats: 3, name: "وانت", max: 17, boost: 22, acc: 10, cruise: 7 },
+    samand: { seats: 4, name: "سمند", max: 22, boost: 28, acc: 13, cruise: 8 },
+    p206: { seats: 4, name: "۲۰۶", max: 24, boost: 31, acc: 15, cruise: 8.5 },
+    suv: { seats: 4, name: "شاسی‌بلند", max: 23, boost: 29, acc: 12, cruise: 8 },
+    sport: { seats: 2, name: "اسپرت", max: 31, boost: 41, acc: 19, cruise: 10 },
+    police: { seats: 4, name: "پلیس", max: 28, boost: 33, acc: 14, cruise: 9 },
+    taxi: { seats: 4, name: "تاکسی", max: 23, boost: 30, acc: 14, cruise: 8 },
+    r8: { seats: 2, name: "R8", max: 33, boost: 46, acc: 21, cruise: 10 }
   };
   var KINDS = ["samand", "peykan", "p206", "pickup", "suv", "samand", "sport", "p206", "peykan"];
   var carCount = 0;
@@ -1983,7 +2411,7 @@
     car.g.position.set(x, 0, z);
     car.g.rotation.y = yaw;
     scene.add(car.g);
-    return { ...car, yaw, v: 0, spec: SPECS[kind] };
+    return { ...car, yaw, v: 0, kind, color, fuel: 100, spec: SPECS[kind] };
   }
   function boxCar(color) {
     const g = new THREE5.Group(), wheels = [];
@@ -2008,17 +2436,20 @@
   var hero = new THREE5.Group();
   var tag = null;
   scene.add(hero);
-  var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null, hp: 100, safe: 0, dead: 0 };
+  var P = { x: 16, z: 16, y: 0, vy: 0, yaw: Math.PI, phase: 0, car: null, ride: 0, hp: 100, safe: 0, dead: 0 };
   var parked = [null, makeCar(14725434, -CURB, -60, 0), makeCar(15658734, 144, CURB, Math.PI / 2), makeCar(9318235, -144, -96 - CURB, Math.PI / 2), makeCar(3050327, CURB, -216, Math.PI)];
   parked.push(makeCar(2060210, 464 - CURB, 48, 0), makeCar(14277081, -240, 192 + CURB, Math.PI / 2));
+  var cabHomes = [-8, 0, 8].map((u) => ({ x: TAXI.x + u, z: 23, yaw: Math.PI }));
+  var officeCabs = cabHomes.map((h) => ({ car: makeCar(YELLOW, h.x, h.z, h.yaw, "taxi"), home: h, left: 0 }));
+  parked.push(...officeCabs.map((o) => o.car));
   if (window.CARS) {
     const car = CARS.player(carApi);
     car.g.rotation.order = "YXZ";
     car.g.position.set(CURB, 0, 30);
     car.g.rotation.y = Math.PI;
     scene.add(car.g);
-    parked[0] = { ...car, yaw: Math.PI, v: 0, spec: SPECS.r8 };
-  } else parked[0] = { ...makeCar(12597547, CURB, 30, Math.PI), spec: SPECS.r8 };
+    parked[0] = { ...car, yaw: Math.PI, v: 0, kind: "r8", color: 0, fuel: 100, spec: SPECS.r8 };
+  } else parked[0] = { ...makeCar(12597547, CURB, 30, Math.PI), kind: "r8", spec: SPECS.r8 };
   var traffic = [];
   var roads = createRoads(CITIES, BLOCK);
   {
@@ -2048,7 +2479,7 @@
     if (g.rig) g.rig.upperarm_r.quaternion.setFromAxisAngle(AXIS, swing).multiply(g.arms[1].upper);
     else g.limbs[3].rotation.x = swing;
   }
-  var modelAt = Math.floor(Math.random() * npcCount) || 0;
+  var modelAt = 0;
   function spawnNPC(i) {
     if (npcCount && i % 2 === 0) return makeNPC(modelAt++ % npcCount);
     return person(pick([3903141, 10632050, 5601862, 16032345, 15658734, 3355460]), 3816004);
@@ -2091,6 +2522,54 @@
     onArrest,
     onEscape
   });
+  var taxis = createTaxis({ scene, cities: CITIES, life, traffic, makeCar, spawnNPC, pose, nameTag });
+  var sync = createSync({ life, taxis, roads, traffic, parked, models: Object.keys(SPECS), makeCar, settle, pose });
+  for (const c of sync.cars.values()) if (c.nid) c.fuel = 35 + c.nid * 37 % 65;
+  var isHost = () => !net || !document.hidden && !players().some((o) => o.target[17] && o.target[6] < myId);
+  var mine = (c) => c === P.car || inUse.has(c) || c.hold > performance.now() || pound.cars.some((p) => p.c === c);
+  var hosting = true;
+  var lastHit = { i: 0, dead: false, until: 0 };
+  function hostDuties() {
+    const locks = /* @__PURE__ */ new Set();
+    for (const o of players()) {
+      const [hit, dead, a, b] = o.target.slice(13, 17), p = hit && life.people[hit - 1];
+      if (p && !(p.down > 0) && p.state !== "inside" && p.state !== "drive") {
+        p.dead = !!dead;
+        p.down = dead ? 20 : 5;
+        p.g.rotation.x = -Math.PI / 2;
+      }
+      for (const id2 of [a, b]) if (id2) locks.add(id2 - 1);
+    }
+    [...locks].forEach((id2, k) => {
+      const c = sync.cars.get(id2);
+      if (!c || c.locked) return;
+      claim(c);
+      c.remoteLock = { x: c.g.position.x, z: c.g.position.z, yaw: c.yaw };
+      if (id2 === 0) c.remoteLock = HOME_SPOT;
+      c.locked = true;
+      place(c, ...IMPOUND[k % IMPOUND.length], 0);
+    });
+    for (const c of parked) if (c.remoteLock && !locks.has(c.nid)) {
+      const b = c.remoteLock;
+      c.remoteLock = null;
+      c.locked = false;
+      place(c, b.x, b.z, b.yaw);
+    }
+  }
+  function stepWorld(dt) {
+    moveOthers(dt);
+    const host = isHost();
+    if (host && !hosting) sync.adopt(P);
+    hosting = host;
+    if (host) {
+      if (net) hostDuties();
+      updateTraffic(dt);
+      life.update(dt, P, traffic);
+      taxis.drive(dt);
+      returnCabs(dt);
+    } else sync.follow(dt, P, mine);
+    taxis.update(dt, P);
+  }
   var clock = 0;
   function updateTraffic(dt) {
     clock += dt;
@@ -2098,7 +2577,7 @@
     for (const c of traffic.concat(parked)) others.push({ x: c.g.position.x, z: c.g.position.z, car: c, still: !c.drive });
     for (const c of police.cars()) others.push({ x: c.g.position.x, z: c.g.position.z, car: c, still: false });
     for (const o of police.officers()) others.push({ x: o.position.x, z: o.position.z, still: false });
-    if (!P.car) others.push({ x: P.x, z: P.z, still: !P.moving });
+    if (!P.car && !P.ride) others.push({ x: P.x, z: P.z, still: !P.moving });
     for (const p of life.outdoors()) others.push({ x: p.g.position.x, z: p.g.position.z, still: false });
     if (net) {
       for (const o of net.others.values()) if (!o.car) others.push({ x: o.g.position.x, z: o.g.position.z, still: false });
@@ -2147,6 +2626,7 @@
     keys[e.code] = true;
     if (e.repeat || paused && e.code !== "KeyP") return;
     if (e.code === "KeyF") useCar();
+    if (e.code === "KeyG" && !e.repeat) toggleJob();
     if (e.code === "KeyP") togglePause();
   });
   addEventListener("keyup", (e) => keys[e.code] = false);
@@ -2184,6 +2664,10 @@
   $("car").addEventListener("pointerdown", (e) => {
     e.preventDefault();
     useCar();
+  });
+  $("job").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    toggleJob();
   });
   var J = { x: 0, y: 0, id: null };
   var stick = $("stick");
@@ -2249,11 +2733,67 @@
     $("logout").style.display = user ? "" : "none";
   };
   var inUse = /* @__PURE__ */ new Set();
+  var MODELS2 = Object.keys(SPECS);
+  var myId = Math.floor(Date.now() / 100) % 1e10 * 10 + Math.floor(Math.random() * 10);
+  var players = () => net ? [...net.others.values()] : [];
+  var driver = (id2) => players().find((o) => o.target[6] === id2 && o.car);
+  var riders = (id2) => players().filter((o) => o.target[7] === id2);
+  var seated = (id2) => 1 + riders(id2).length + (P.ride === id2 ? 1 : 0);
+  function getOut(c, at2) {
+    for (const side of [2.2, -2.2, 3.4, -3.4]) {
+      const x = at2.x + Math.cos(c?.yaw || 0) * side, z = at2.z - Math.sin(c?.yaw || 0) * side, y = groundH(x, z);
+      if (!collide(x, z, 0.45, y)) {
+        P.x = x;
+        P.z = z;
+        P.y = y;
+        break;
+      }
+    }
+    P.vy = 0;
+    P.ride = 0;
+    hero.visible = true;
+  }
+  function ride(dt) {
+    const o = driver(P.ride);
+    if (!o) {
+      getOut(null, P);
+      return say("راننده پیاده شد");
+    }
+    const lower = riders(P.ride).filter((r) => r.target[6] < myId).length;
+    if (lower + 2 > o.car.spec.seats) {
+      getOut(o.car, o.car.g.position);
+      return say("ماشین پر شد");
+    }
+    const at2 = o.car.g.position;
+    P.x = at2.x;
+    P.y = at2.y;
+    P.z = at2.z;
+    P.yaw = o.car.yaw;
+    hero.visible = false;
+    P.moving = false;
+    if (idle > 1.2 && o.target[5] > 2) camYaw += Math.atan2(Math.sin(o.car.yaw - camYaw), Math.cos(o.car.yaw - camYaw)) * Math.min(1, dt * 2.5);
+  }
   var world = {
     state() {
-      const c = P.car, i = c ? parked.indexOf(c) : -1;
-      const me = c ? [c.g.position.x, c.g.position.y, c.g.position.z, c.yaw, i < 5 ? i : 9, Math.abs(c.v)] : [P.x, P.y, P.z, P.yaw, -1, P.moving ? 1 : 0];
-      return me.concat(police.encode()).map((v) => Math.round(v * 100) / 100);
+      const c = P.car;
+      const me = c ? [c.g.position.x, c.g.position.y, c.g.position.z, c.yaw, c.nid, Math.abs(c.v)] : [P.x, P.y, P.z, P.yaw, -1, P.moving ? 1 : 0];
+      const hit = performance.now() < lastHit.until;
+      me.push(
+        myId,
+        P.ride || 0,
+        c ? MODELS2.indexOf(c.kind) : 0,
+        c ? c.fuel : 0,
+        ...taxis.passenger(),
+        hit ? lastHit.i + 1 : 0,
+        hit && lastHit.dead ? 1 : 0,
+        ...[0, 1].map((k) => pound.cars[k] ? pound.cars[k].c.nid + 1 : 0),
+        document.hidden ? 0 : 1
+      );
+      return me.concat(police.encode()).map((v, n) => n === 6 || n === 7 ? v : Math.round(v * 100) / 100);
+    },
+    snapshot: () => net?.others.size && isHost() ? sync.snapshot() : null,
+    world: (w) => {
+      if (!isHost()) sync.receive(w);
     },
     add(name, id2, s) {
       const ch = CHARACTERS.find((c) => c.id === id2);
@@ -2262,12 +2802,13 @@
       o.g.scale.setScalar(0.95);
       o.g.position.set(s[0], s[1], s[2]);
       scene.add(o.g, o.tag);
+      o.fare = null;
       return o;
     },
     remove(o) {
       police.hide(o);
       scene.remove(o.g, o.tag);
-      if (o.own) scene.remove(o.own.g);
+      if (o.fare) scene.remove(o.fare);
       inUse.delete(o.car);
     },
     message: say
@@ -2275,13 +2816,32 @@
   function moveOthers(dt) {
     inUse.clear();
     if (!net) return;
-    const k = Math.min(1, dt * 12);
+    const k = Math.min(1, dt * 12), now = performance.now();
     for (const o of net.others.values()) {
-      const [x, y, z, yaw, i, moving, ...law] = o.target;
-      o.car = i < 0 ? null : parked[i] && i < 5 ? parked[i] : o.own ??= makeCar(3895249, x, z, yaw);
-      if (o.own) o.own.g.visible = o.car === o.own;
+      const [x, y, z, yaw, id2, moving, , seat, , fuel, rx, rz, rshow] = o.target, law = o.target.slice(18);
+      o.car = id2 < 0 ? null : sync.cars.get(id2) || null;
+      if (o.car && o.car !== P.car) {
+        claim(o.car);
+        o.car.fuel = fuel;
+        o.car.hold = performance.now() + 1200;
+        o.car.g.visible = true;
+      }
+      if (rshow) {
+        if (!o.fare) {
+          o.fare = spawnNPC(0);
+          scene.add(o.fare);
+          o.fare.position.set(rx, 0, rz);
+        }
+        const dx = rx - o.fare.position.x, dz = rz - o.fare.position.z, far = Math.hypot(dx, dz);
+        o.fare.visible = true;
+        o.fare.position.x += dx * (far > 8 ? 1 : k);
+        o.fare.position.z += dz * (far > 8 ? 1 : k);
+        if (far > 0.2 && far < 8) o.fare.rotation.y = Math.atan2(dx, dz);
+        o.phase += dt * 6;
+        pose(o.fare, o.phase, far > 0.2 ? 0.6 : 0);
+      } else if (o.fare) o.fare.visible = false;
       const body = o.car ? o.car.g : o.g;
-      o.g.visible = !o.car;
+      o.g.visible = !o.car && !seat;
       if (o.car && o.car !== P.car) {
         inUse.add(o.car);
         o.car.yaw = yaw;
@@ -2293,12 +2853,22 @@
         body.rotation.y += Math.atan2(Math.sin(yaw - body.rotation.y), Math.cos(yaw - body.rotation.y)) * k;
       } else if (Math.hypot(x - body.position.x, z - body.position.z) > 30) body.position.set(x, y, z);
       if (o.car) o.g.position.copy(body.position);
-      else {
+      else if (!seat) {
         o.phase += dt * 9;
         animate(o.g, o.phase, moving ? 0.8 : 0);
       }
       o.tag.position.set(body.position.x, body.position.y + (o.car ? 2.3 : 2.15), body.position.z);
       police.show(o, law, k, dt, o.tag.position);
+    }
+    for (const o of net.others.values()) {
+      const seat = o.target[7];
+      if (!seat) continue;
+      const car = seat === myId ? P.car : driver(seat)?.car;
+      if (!car) continue;
+      const n = 1 + riders(seat).filter((r) => r.target[6] < o.target[6]).length + (P.ride === seat && myId < o.target[6] ? 1 : 0);
+      const at2 = car.g.position;
+      o.g.position.copy(at2);
+      o.tag.position.set(at2.x, at2.y + 2.3 + n * 0.36, at2.z);
     }
   }
   function play(character) {
@@ -2448,9 +3018,7 @@
     saveHp();
     if (P.hp > 0) return say(`ماشین بهت زد! ${n.toLocaleString("fa")}- جان`);
     if (police.state.stars) {
-      const { fled, car } = police.state;
       police.end();
-      if (fled && car) impound(car);
     }
     P.dead = 3.5;
     hero.rotation.x = -Math.PI / 2;
@@ -2485,8 +3053,8 @@
       P.hp = Math.min(100, P.hp + 25 * dt);
       saveHp();
     }
-    if (P.car || P.safe > 0) return;
-    const moving = traffic.map((c) => [c, c.drive?.v || 0]);
+    if (P.car || P.ride || P.safe > 0) return;
+    const moving = traffic.map((c) => [c, c.drive ? c.drive.v : hosting ? 0 : c.v]);
     if (net) {
       for (const o of net.others.values()) if (o.car) moving.push([o.car, o.target[5]]);
     }
@@ -2562,12 +3130,7 @@
     payFine(200);
     say(`پلیس جریمه‌ات کرد: ${fa(200)} سکه. حالا می‌توانی بروی`);
   }
-  function onEscape({ car }) {
-    if (car) {
-      impound(car);
-      say("از دست پلیس در رفتی، ولی پلاک ثبت شد: ماشینت ۲ روز توقیف است");
-    } else say("پلیس ردت را گم کرد");
-  }
+  var onEscape = () => say("از دست پلیس در رفتی");
   function onArrest({ stars, fled, car }) {
     const fine = stars * 300;
     payFine(fine);
@@ -2576,6 +3139,7 @@
       P.car.v = 0;
       P.car = null;
     }
+    P.ride = 0;
     if (M2.carrying) {
       M2.carrying = false;
       nextTarget();
@@ -2616,8 +3180,116 @@
     siren.frequency.value = Math.floor(performance.now() / 500) % 2 ? 660 : 880;
     sirenGain.gain.value = on ? 0.04 : 0;
   }
+  var GREEN_BEAM = 3530858;
+  function markJob() {
+    const s = taxis.job.spot;
+    marker.position.set(s.x, groundH(s.x, s.z), s.z);
+  }
+  function endShift(why) {
+    if (!taxis.job.on) return;
+    const { count, earned } = taxis.job;
+    taxis.stop();
+    beam.material.color.set(16765503);
+    nextTarget();
+    say(`${why || "مأموریت تمام شد"} — ${fa(count)} مسافر، ${fa(earned)} سکه`);
+  }
+  function toggleJob() {
+    if (paused || P.dead > 0) return;
+    if (taxis.job.on) return endShift();
+    if (P.car?.kind !== "taxi") return;
+    if (M2.carrying) return say("اول بسته را تحویل بده");
+    if (police.state.stars) return say("تا پلیس دنبالت است مأموریت نمی‌دهند");
+    if (!taxis.start(P)) return say("فعلاً مسافری نیست");
+    beam.material.color.set(GREEN_BEAM);
+    markJob();
+    say("برو به ستون سبز، کنار خیابان بایست و مسافر را سوار کن");
+  }
+  function updateJob(dt) {
+    if (!taxis.job.on) return;
+    if (!P.car || P.car.kind !== "taxi") return endShift("از تاکسی پیاده شدی");
+    const r = taxis.work(P, dt);
+    if (r === "picked") {
+      markJob();
+      say("مسافر سوار شد. او را به ستون سبز برسان");
+    } else if (r) {
+      M2.money += r;
+      markJob();
+      say(`رسیدیم! کرایه: ${fa(r)} سکه. مسافر بعدی منتظر است`);
+    }
+  }
+  function returnCabs(dt) {
+    for (const o of officeCabs) {
+      const c = o.car, at2 = c.g.position;
+      const near = (p) => [P, ...players().map((q2) => ({ x: q2.target[0], z: q2.target[2] }))].some((q2) => Math.hypot(p.x - q2.x, p.z - q2.z) < 90);
+      const idle2 = c !== P.car && !c.locked && !inUse.has(c) && Math.hypot(at2.x - o.home.x, at2.z - o.home.z) > 4 && !near(at2);
+      if (!idle2) {
+        o.left = 0;
+        continue;
+      }
+      if ((o.left += dt) > 60 && !near(o.home)) {
+        place(c, o.home.x, o.home.z, o.home.yaw);
+        o.left = 0;
+      }
+    }
+  }
+  function claim(c) {
+    if (!traffic.includes(c)) return;
+    release(c);
+    const p = c.owner;
+    if (p) {
+      if (p.state === "drive") {
+        const b = life.beside(c);
+        p.g.position.set(b.x, 0, b.z);
+        p.state = "idle";
+        p.timer = 2;
+        p.way = [];
+      }
+      p.car = null;
+      c.owner = null;
+    }
+    c.drive = null;
+    traffic.splice(traffic.indexOf(c), 1);
+    parked.push(c);
+  }
+  var TANK = 7e3;
+  var tank = { paid: 0, told: 0 };
+  function burn(c, dt) {
+    const before = c.fuel;
+    c.fuel = Math.max(0, c.fuel - (Math.abs(c.v) * 100 / TANK + 0.02) * dt);
+    if (before > 15 && c.fuel <= 15) say("بنزین کم است؛ به پمپ بنزین برو");
+    if (before > 0 && c.fuel <= 0) say("بنزین تمام شد!");
+  }
+  function refuel(dt) {
+    const c = P.car;
+    tank.told -= dt;
+    if (!c || Math.abs(c.v) > 1 || c.fuel >= 99.9 || !pumps.some((p) => Math.hypot(p.x - c.g.position.x, p.z - c.g.position.z) < 9)) return;
+    if (tank.paid <= 0) {
+      if (M2.money <= 0) {
+        if (tank.told <= 0) {
+          say("سکه نداری؛ بنزین نمی‌دهند");
+          tank.told = 6;
+        }
+        return;
+      }
+      M2.money--;
+      tank.paid += 5;
+    }
+    const add2 = Math.min(100 - c.fuel, 25 * dt, tank.paid);
+    c.fuel += add2;
+    tank.paid -= add2;
+    if (c.fuel >= 99.9) say("باک پر شد");
+    else if (tank.told <= 0) {
+      say("در حال بنزین زدن...");
+      tank.told = 2;
+    }
+  }
   function useCar() {
     if (paused || P.dead > 0) return;
+    if (P.ride) {
+      const o = driver(P.ride);
+      if (o && o.target[5] > 4) return say("صبر کن راننده سرعت را کم کند");
+      return getOut(o?.car, o ? o.car.g.position : P);
+    }
     if (P.car) {
       const c = P.car;
       if (Math.abs(c.v) > 4) return say("اول سرعت را کم کن");
@@ -2638,6 +3310,23 @@
       return say("اینجا جای پیاده شدن نیست");
     }
     let best = null, bd = 4.5;
+    let host = null, hd = 4.5;
+    for (const o of players()) if (o.car) {
+      const d = Math.hypot(o.car.g.position.x - P.x, o.car.g.position.z - P.z);
+      if (d < hd) {
+        hd = d;
+        host = o;
+      }
+    }
+    if (host) {
+      if (police.state.stars) return say("تا پلیس دنبالت است نمی‌توانی سوار ماشین کسی شوی");
+      if (host.target[5] > 3) return say("صبر کن ماشین بایستد");
+      if (seated(host.target[6]) >= host.car.spec.seats) return say(`ماشین پر است (${host.car.spec.seats.toLocaleString("fa")} نفره)`);
+      P.ride = host.target[6];
+      hero.visible = false;
+      P.vy = 0;
+      return say("سوار شدی");
+    }
     for (const c of parked.concat(traffic)) {
       const d = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z);
       if (d < bd) {
@@ -2648,24 +3337,7 @@
     if (!best) return say("ماشینی نزدیکت نیست");
     if (inUse.has(best)) return say("این ماشین دست بازیکن دیگری است");
     if (best.locked) return say("این ماشین توقیف است");
-    if (traffic.includes(best)) {
-      release(best);
-      const p = best.owner;
-      if (p) {
-        if (p.state === "drive") {
-          const b = life.beside(best);
-          p.g.position.set(b.x, 0, b.z);
-          p.state = "idle";
-          p.timer = 2;
-          p.way = [];
-        }
-        p.car = null;
-        best.owner = null;
-      }
-      best.drive = null;
-      traffic.splice(traffic.indexOf(best), 1);
-      parked.push(best);
-    }
+    claim(best);
     P.car = best;
     best.v = 0;
     hero.visible = false;
@@ -2692,9 +3364,13 @@
     idle += dt;
     if (P.dead > 0) {
       if ((P.dead -= dt) <= 0) P.jail ? release_() : revive();
-    } else if (P.car) {
+    } else if (P.ride) ride(dt);
+    else if (P.car) {
       const c = P.car, spec = c.spec || SPECS.samand, max = keys.ShiftLeft || keys.ShiftRight ? spec.boost : spec.max;
-      c.v += fwd * (fwd * c.v < 0 ? 34 : spec.acc) * dt;
+      const dry = c.fuel <= 0, braking = fwd * c.v < 0;
+      if (!dry || braking) c.v += fwd * (braking ? 34 : spec.acc) * dt;
+      if (dry) c.v *= Math.pow(0.6, dt);
+      burn(c, dt);
       if (!fwd) c.v *= Math.pow(0.4, dt);
       if (keys.Space) c.v *= Math.pow(0.04, dt);
       c.v = Math.max(-8, Math.min(max, c.v));
@@ -2753,20 +3429,22 @@
     hero.position.set(P.x, P.y, P.z);
     hero.rotation.y = P.yaw;
     if (tag) tag.position.set(P.x, P.y + (P.car ? 2.3 : 2.15), P.z);
-    moveOthers(dt);
-    updateTraffic(dt);
+    stepWorld(dt);
     updateHealth(dt);
-    life.update(dt, P, traffic);
     for (const n of life.outdoors()) {
       if (n.down > 0 || !P.car || Math.abs(P.car.v) <= 4 || Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) >= 2.3) continue;
       n.dead = Math.abs(P.car.v) > 9;
       n.down = n.dead ? 20 : 5;
       n.g.rotation.x = -Math.PI / 2;
       police.crime(n.dead ? "kill" : "injure", P);
+      Object.assign(lastHit, { i: life.people.indexOf(n), dead: n.dead, until: performance.now() + 1500 });
+      n.hitUntil = performance.now() + 1500;
     }
     if (P.car && Math.abs(P.car.v) > 4) police.runOver(P);
     if (P.dead <= 0) police.update(dt, P);
     updatePound(dt);
+    updateJob(dt);
+    refuel(dt);
     sound(police.cars().some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 90));
     if (P.dead > 0) return;
     if (M2.carrying) {
@@ -2777,7 +3455,7 @@
         nextTarget();
       }
     }
-    if (Math.hypot(P.x - marker.position.x, P.z - marker.position.z) < 3.5 && P.y - marker.position.y < 3) {
+    if (!taxis.job.on && Math.hypot(P.x - marker.position.x, P.z - marker.position.z) < 3.5 && P.y - marker.position.y < 3) {
       if (!M2.carrying) {
         M2.carrying = true;
         nextTarget();
@@ -2800,7 +3478,7 @@
   var NIGHT = new THREE5.Color(1317944);
   var clockT = 0.1;
   function view(dt) {
-    clockT = (clockT + dt / 240) % 1;
+    clockT = (Date.now() / 24e4 + 0.1) % 1;
     const e = Math.cos((clockT - 0.15) * Math.PI * 2), day = THREE5.MathUtils.clamp(e * 1.5 + 0.5, 0, 1);
     sky.copy(NIGHT).lerp(DAY, day).lerp(DUSK, Math.max(0, 1 - Math.abs(e + 0.1) * 2.5) * 0.8);
     scene.background.copy(sky);
@@ -2824,9 +3502,9 @@
   var MS = 0.45;
   var touch = matchMedia("(pointer:coarse)").matches;
   function hud() {
-    const near = P.car || parked.concat(traffic).some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 4.5);
+    const near = P.car || P.ride || players().some((o) => o.car && Math.hypot(o.car.g.position.x - P.x, o.car.g.position.z - P.z) < 4.5) || parked.concat(traffic).some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 4.5);
     $("car").style.display = near && !paused ? "block" : "none";
-    const label = (P.car ? "پیاده شو" : "سوار شو") + (touch ? "" : " (F)");
+    const label = (P.car || P.ride ? "پیاده شو" : "سوار شو") + (touch ? "" : " (F)");
     if ($("car").textContent !== label) $("car").textContent = label;
     const hp = Math.ceil(P.hp);
     $("hpText").textContent = hp.toLocaleString("fa");
@@ -2835,7 +3513,14 @@
     $("money").textContent = M2.money.toLocaleString("fa");
     $("done").textContent = M2.done.toLocaleString("fa");
     const dist = Math.round(Math.hypot(marker.position.x - P.x, marker.position.z - P.z)).toLocaleString("fa");
-    $("task").textContent = M2.carrying ? `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه` : `برداشتن بسته: ${dist} متر`;
+    const J2 = taxis.job;
+    const jobLabel = J2.on ? "پایان مأموریت" : "دریافت مأموریت", canJob = !paused && (J2.on || P.car?.kind === "taxi");
+    $("job").style.display = canJob ? "block" : "none";
+    if (canJob) {
+      const t = jobLabel + (touch ? "" : " (G)");
+      if ($("job").textContent !== t) $("job").textContent = t;
+    }
+    $("task").textContent = J2.on ? (J2.phase === "pickup" ? `سوار کردن مسافر: ${dist} متر` : `مقصد مسافر: ${dist} متر`) + ` — درآمد: ${fa(J2.earned)}` : M2.carrying ? `تحویل: ${dist} متر — ${Math.ceil(M2.time).toLocaleString("fa")} ثانیه` : `برداشتن بسته: ${dist} متر`;
     const S = police.state;
     $("stars").style.display = S.stars ? "block" : "none";
     $("stars").textContent = "★".repeat(S.stars) + "☆".repeat(MAX_STARS - S.stars);
@@ -2843,7 +3528,15 @@
     $("law").textContent = !S.stars ? "" : S.lost > 2 ? `پلیس گمت کرده: ${fa(Math.ceil(police.LOSE_AFTER - S.lost))} ثانیه` : S.fled ? "تحت تعقیب!" : (S.stars === 1 ? "بزن کنار و صبر کن: " : "تسلیم شو: ") + fa(Math.ceil(S.grace));
     const left = Math.ceil(pound.left);
     $("pound").textContent = left > 0 ? `توقیف ماشین: ${fa(Math.ceil(left / DAY_LEN))} روز (${fa(Math.floor(left / 60))}:${String(left % 60).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d])})` : "";
-    $("carName").textContent = P.car?.spec ? `${P.car.spec.name} — حداکثر ${fa(P.car.spec.boost * 3.6)}` : "";
+    const inside = P.car || (P.ride ? driver(P.ride)?.car : null);
+    $("fuelRow").style.display = inside ? "block" : "none";
+    if (inside) {
+      const f = Math.ceil(inside.fuel);
+      $("fuelText").textContent = fa(f) + "٪";
+      $("fuel").style.width = f + "%";
+      $("fuel").style.background = f > 40 ? "#ffb020" : f > 15 ? "#ff7a1a" : "#ff3b30";
+    }
+    $("carName").textContent = !inside?.spec ? "" : `${inside.spec.name} — ${fa(seated(P.ride || myId))} از ${fa(inside.spec.seats)} نفر` + (P.car ? ` — حداکثر ${fa(inside.spec.boost * 3.6)}` : "");
     $("speed").textContent = P.car ? Math.round(Math.abs(P.car.v) * 3.6).toLocaleString("fa") + " km/h" : "";
     map.save();
     map.clearRect(0, 0, 160, 160);
@@ -2890,6 +3583,10 @@
     map.fillRect(HOSPITAL.x - 1.5, HOSPITAL.z - 5, 3, 10);
     map.fillStyle = "#17643a";
     map.fillRect(STATION.x - 6, STATION.z + 7, 12, 12);
+    map.fillStyle = "#ff5a36";
+    for (const p of pumps) map.fillRect(p.x - 7, p.z - 7, 14, 14);
+    map.fillStyle = "#f6c21c";
+    map.fillRect(TAXI.x - 8, TAXI.z + 2, 16, 16);
     const blink = Math.floor(performance.now() / 250) % 2 ? "#ff3b30" : "#3b7bff";
     for (const c of police.cars()) dot(c.g.position.x, c.g.position.z, blink, 5);
     map.restore();
@@ -2906,7 +3603,7 @@
       map.arc(x, y, r, 0, 7);
       map.fill();
     };
-    flat2(80 + mx, 80 + my, "#ffd23f", 6);
+    flat2(80 + mx, 80 + my, taxis.job.on ? "#35e06a" : "#ffd23f", 6);
     flat2(80, 80, "#ff4d4d", 5);
   }
   var last = performance.now();
@@ -2915,7 +3612,7 @@
     last = now;
     if (!paused) {
       for (let i = 0; i < 2; i++) update(dt / 2);
-    }
+    } else if (net) stepWorld(dt);
     beam.rotation.y += dt;
     view(paused ? 0 : dt);
     hud();
