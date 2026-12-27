@@ -3984,7 +3984,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   // Visual upgrade: color-managed, filmic rendering while retaining the existing scene/game logic.
   renderer.outputColorSpace = THREE5.SRGBColorSpace;
   renderer.toneMapping = THREE5.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.08;
+  renderer.physicallyCorrectLights = true;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE5.PCFSoftShadowMap;
   var quality = 1;
   var applyQuality = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * quality);
@@ -3994,18 +3997,28 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   document.body.appendChild(renderer.domElement);
   var scene = new THREE5.Scene();
   scene.background = new THREE5.Color(9422830);
-  scene.fog = new THREE5.Fog(9422830, 110, 360);
+  scene.fog = new THREE5.Fog(9422830, 145, 520);
   var camera = new THREE5.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 400);
   addEventListener("resize", () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     applyQuality();
   });
-  var hemi = new THREE5.HemisphereLight(15134463, 6644313, 1.35);
+  var hemi = new THREE5.HemisphereLight(15134463, 6644313, 1.55);
   scene.add(hemi);
-  var sun = new THREE5.DirectionalLight(16772070, 2.15);
+  var sun = new THREE5.DirectionalLight(16772070, 2.35);
   sun.position.set(-180, 260, 120);
-  scene.add(sun);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -115;
+  sun.shadow.camera.right = 115;
+  sun.shadow.camera.top = 115;
+  sun.shadow.camera.bottom = -115;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 520;
+  sun.shadow.bias = -0.00018;
+  sun.shadow.normalBias = 0.025;
+  scene.add(sun, sun.target);
   var fillLight = new THREE5.DirectionalLight(10079487, 0.42);
   fillLight.position.set(180, 90, -160);
   scene.add(fillLight);
@@ -4220,7 +4233,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       for (const n of list) box3.expandByPoint(v.fromBufferAttribute(p, n));
       g.boundingBox = box3;
       g.boundingSphere = box3.getBoundingSphere(new THREE5.Sphere());
-      scene.add(new THREE5.Mesh(g, groundMat));
+      const groundTile = new THREE5.Mesh(g, groundMat);
+      groundTile.receiveShadow = true;
+      scene.add(groundTile);
     }
   }
   function road(x0, z0, x1, z1) {
@@ -4309,34 +4324,64 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var WALLS = [14268810, 13213035, 15127210, 12157018, 14469024];
   function tree(x, z) {
     const y = groundH(x, z);
-    // Layered crowns and a textured-looking trunk replace the old single low-poly cone.
-    add(new THREE5.CylinderGeometry(0.22, 0.38, 3.2, 7), 6245680, x, y + 1.35, z);
-    const foliage = [3046706, 3378234, 3905340, 3575590];
+    const variant = Math.abs(Math.floor(x * 13 + z * 7)) % 3;
+    const foliage = [3046706, 3378234, 3905340, 3575590, 2787384];
     const crown = foliage[Math.abs(Math.floor(x * 13 + z * 7)) % foliage.length];
-    add(new THREE5.IcosahedronGeometry(2.15, 1), crown, x, y + 4.1, z);
-    add(new THREE5.IcosahedronGeometry(1.55, 1), crown, x - 1.05, y + 4.0, z + 0.45);
-    add(new THREE5.IcosahedronGeometry(1.5, 1), crown, x + 0.95, y + 4.25, z - 0.35);
-    add(new THREE5.ConeGeometry(1.65, 3.2, 7), 4160058, x, y + 5.15, z);
+    if (variant === 0) {
+      add(new THREE5.CylinderGeometry(0.24, 0.42, 3.5, 8), 6245680, x, y + 1.55, z);
+      add(new THREE5.IcosahedronGeometry(2.25, 1), crown, x, y + 4.35, z);
+      add(new THREE5.IcosahedronGeometry(1.7, 1), crown, x - 1.15, y + 4.1, z + 0.55);
+      add(new THREE5.IcosahedronGeometry(1.65, 1), crown, x + 1.05, y + 4.45, z - 0.4);
+    } else if (variant === 1) {
+      add(new THREE5.CylinderGeometry(0.28, 0.4, 4.2, 8), 6245680, x, y + 1.9, z);
+      for (let k = 0; k < 3; k++) add(new THREE5.ConeGeometry(2.45 - k * 0.35, 3.6, 8), crown, x, y + 3.6 + k * 1.75, z);
+    } else {
+      add(new THREE5.CylinderGeometry(0.22, 0.38, 3.1, 8), 6245680, x, y + 1.4, z);
+      add(new THREE5.SphereGeometry(2.25, 9, 7), crown, x, y + 4.1, z);
+      add(new THREE5.SphereGeometry(1.65, 8, 6), crown, x - 1.15, y + 4.0, z + 0.4);
+      add(new THREE5.SphereGeometry(1.6, 8, 6), crown, x + 1.1, y + 4.15, z - 0.35);
+    }
     solid(x, z, 0.8, 0.8, y + 7);
   }
   function house(x, z, w, d) {
     const h = 4 + Math.floor(rnd() * 3) * 3, c = pick(WALLS);
+    const glass = [3104115, 2446684, 3760200][Math.floor(rnd() * 3)];
     box2(w, h, d, c, x, h / 2, z);
-    box2(w + 0.6, 0.5, d + 0.6, 10252624, x, h + 0.2, z);
+    box2(w + 0.8, 0.45, d + 0.8, 10252624, x, h + 0.18, z);
+    box2(w + 0.35, 0.18, d + 0.35, 15127210, x, 0.18, z);
     solid(x, z, w, d, h);
-    for (let y = 2.2; y < h - 0.5; y += 3)
-      for (let o = -w / 2 + 1.8; o <= w / 2 - 1.6; o += 2.8) {
-        box2(1.1, 1.5, 0.15, 3104115, x + o, y, z + d / 2 + 0.02);
-        box2(1.1, 1.5, 0.15, 3104115, x + o, y, z - d / 2 - 0.02);
+    for (let y = 2.15; y < h - 0.5; y += 3) {
+      for (let o = -w / 2 + 1.65; o <= w / 2 - 1.4; o += 2.8) {
+        for (const side of [-1, 1]) {
+          const face = z + side * (d / 2 + 0.11);
+          box2(1.35, 1.72, 0.12, 15127210, x + o, y, face);
+          box2(1.05, 1.4, 0.08, glass, x + o, y + 0.04, face + side * 0.07);
+          box2(1.5, 0.12, 0.42, 5990256, x + o, y - 0.92, face + side * 0.12);
+          box2(0.1, 1.55, 0.14, 15127210, x + o, y, face + side * 0.1);
+        }
       }
+    }
+    // Entry door, stoop and compact exterior AC units make residential streets less box-like.
+    const front = z + d / 2 + 0.13;
+    box2(1.25, 2.45, 0.16, 2764083, x, 1.23, front);
+    box2(0.12, 0.12, 0.08, 16763904, x + 0.38, 1.2, front + 0.12);
+    box2(1.8, 0.18, 0.75, 12157018, x, 0.12, front + 0.45);
+    if (h > 6) {
+      const acx = x + (w > 11 ? 2.6 : -2.6);
+      box2(0.9, 0.7, 0.55, 9080211, acx, 2.3, front + 0.32);
+      for (let q = -1; q <= 1; q++) box2(0.08, 0.45, 0.04, 3104115, acx + q * 0.2, 2.3, front + 0.62);
+    }
     const r = rnd();
-    if (r < 0.3) add(new THREE5.SphereGeometry(Math.min(w, d) * 0.28, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 2858138, x, h + 0.4, z);
-    else if (r < 0.55) {
-      box2(2.4, 5, 2.4, c, x, h + 2.5, z);
-      for (const o of [-0.6, 0, 0.6]) {
-        box2(0.3, 2.6, 2.5, 7162933, x + o, h + 3.4, z);
-      }
-      box2(2.8, 0.4, 2.8, 10252624, x, h + 5.2, z);
+    if (r < 0.3) {
+      add(new THREE5.SphereGeometry(Math.min(w, d) * 0.28, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), 2858138, x, h + 0.4, z);
+      box2(w * 0.55, 0.25, d * 0.55, 5990256, x, h + 0.1, z);
+    } else if (r < 0.62) {
+      box2(2.4, 4.4, 2.4, c, x, h + 2.2, z);
+      for (const o of [-0.6, 0, 0.6]) box2(0.3, 2.6, 2.5, 7162933, x + o, h + 3.3, z);
+      box2(2.8, 0.4, 2.8, 10252624, x, h + 4.5, z);
+    } else {
+      box2(w * 0.35, 0.25, d * 0.28, 5990256, x, h + 0.3, z);
+      for (const u of [-1, 1]) box2(0.22, 0.9, 0.22, 9080211, x + u * w * 0.16, h + 0.72, z);
     }
   }
   var HOSPITAL = { i: -4, j: 3, x: -336, z: 301 };
@@ -4522,9 +4567,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     box2(2.5, 1.2, 2.5, 9082011, x + w / 5, h + 1, z - d / 5);
     solid(x, z, w, d, h);
     for (let y = 2.6; y < h - 0.8; y += 3.4) {
-      box2(w + 0.1, 1.4, d - 2.4, 2574428, x, y, z);
-      box2(w - 2.4, 1.4, d + 0.1, 2574428, x, y, z);
+      box2(w + 0.1, 0.18, d - 2.4, 15127210, x, y - 0.82, z);
+      box2(w - 2.4, 0.18, d + 0.1, 15127210, x, y - 0.82, z);
+      for (let u = -w / 2 + 1.6; u <= w / 2 - 1.2; u += 2.5) {
+        box2(1.65, 1.85, 0.12, 2446684, x + u, y, z + d / 2 + 0.07);
+        box2(1.65, 1.85, 0.12, 2446684, x + u, y, z - d / 2 - 0.07);
+      }
+      for (let u = -d / 2 + 1.5; u <= d / 2 - 1.2; u += 2.5) {
+        box2(0.12, 1.85, 1.65, 2446684, x + w / 2 + 0.07, y, z + u);
+        box2(0.12, 1.85, 1.65, 2446684, x - w / 2 - 0.07, y, z + u);
+      }
     }
+    box2(w + 1.1, 0.35, d + 1.1, 15127210, x, h + 0.5, z);
+    for (const side of [-1, 1]) box2(0.35, h * 0.72, 0.5, 16053488, x + side * (w / 2 - 0.55), h * 0.52, z + d / 2 + 0.22);
     // Slim architectural fins add depth and a more contemporary skyline silhouette.
     for (const side of [-1, 1]) {
       box2(0.42, h - 1.2, 0.5, 15198183, x + side * (w / 2 - 0.45), h / 2, z + d / 2 + 0.28);
@@ -4840,14 +4895,68 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       label("کارخانه", 1140, 30, z);
     }
   }
+  // City finish pass: street lamps, crosswalks, curb ramps, benches, planters and parking bays.
+  {
+    const pole = 3356735, warm = 16770224, concrete = 12157018, asphaltMark = 16053486;
+    const addLamp = (x, z, yaw = 0) => {
+      const y = groundH(x, z);
+      add(new THREE5.CylinderGeometry(0.16, 0.24, 6.8, 8), pole, x, y + 3.4, z);
+      add(new THREE5.BoxGeometry(2.4, 0.16, 0.16).rotateY(yaw), pole, x + Math.sin(yaw) * 0.9, y + 6.55, z + Math.cos(yaw) * 0.9);
+      add(new THREE5.BoxGeometry(0.72, 0.18, 0.42).rotateY(yaw), warm, x + Math.sin(yaw) * 1.9, y + 6.42, z + Math.cos(yaw) * 1.9);
+      solid(x, z, 0.45, 0.45, y + 6.9);
+    };
+    const addBench = (x, z, yaw = 0) => {
+      const seat = new THREE5.BoxGeometry(3.1, 0.18, 0.75).rotateY(yaw);
+      const back = new THREE5.BoxGeometry(3.1, 1.0, 0.14).rotateY(yaw);
+      add(seat, 5990256, x, 0.65, z);
+      add(back, 9080211, x - Math.cos(yaw) * 0.28, 1.15, z + Math.sin(yaw) * 0.28);
+      for (const q of [-1, 1]) add(new THREE5.BoxGeometry(0.16, 0.65, 0.16), pole, x + Math.cos(yaw) * q * 1.15, 0.34, z - Math.sin(yaw) * q * 1.15);
+    };
+    for (const c of CITIES) {
+      for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+        const x = c.ox + i * BLOCK, z = j * BLOCK;
+        // Zebra crossings on the principal approaches to every grid intersection.
+        for (const side of [-1, 1]) {
+          if (i < c.i1) for (let q = -6; q <= 6; q += 2.4) box2(0.9, 0.035, 1.05, asphaltMark, x + ROAD / 2 + 1.2, 0.095, z + side * q);
+          if (j < c.j1) for (let q = -6; q <= 6; q += 2.4) box2(1.05, 0.035, 0.9, asphaltMark, x + side * q, 0.095, z + ROAD / 2 + 1.2);
+        }
+        // One paired lamp set per block, kept on sidewalks rather than in the carriageway.
+        if ((i + j) % 2 === 0) {
+          addLamp(x + (i < c.i1 ? 13 : -13), z + 13, 0);
+          addLamp(x - 13, z - 13, Math.PI);
+        }
+      }
+    }
+    // Small neighborhood plazas in the older city and the commercial center.
+    for (const [x, z, yaw] of [[-48, -48, 0], [48, 48, Math.PI / 2], [560, -48, 0], [752, 144, Math.PI / 2]]) {
+      for (const q of [-1, 1]) {
+        addBench(x + q * 7, z, yaw);
+        add(new THREE5.CylinderGeometry(1.05, 1.25, 0.7, 10), concrete, x + q * 3.5, 0.35, z + 4);
+        add(new THREE5.SphereGeometry(0.72, 8, 6), 3575590, x + q * 3.5, 1.15, z + 4);
+      }
+    }
+    // Painted parking bays in commercial streets.
+    for (const [cx, cz] of [[896, -166], [560, 48], [240, 62], [-432, -181]]) {
+      for (let q = -2; q <= 2; q++) {
+        box2(0.18, 0.035, 5.2, asphaltMark, cx + q * 3.1, 0.1, cz + 17);
+        box2(2.9, 0.035, 0.18, asphaltMark, cx + q * 3.1, 0.1, cz + 14.5);
+      }
+      box2(16, 0.04, 0.35, 16763904, cx, 0.12, cz + 11.7);
+    }
+  }
   var mats = /* @__PURE__ */ new Map();
   var mat = (c) => {
     if (!mats.has(c)) mats.set(c, new THREE5.MeshStandardMaterial({
-      color: c, flatShading: true, roughness: 0.72, metalness: 0.035
+      color: c, flatShading: true, roughness: 0.66, metalness: 0.025
     }));
     return mats.get(c);
   };
-  for (const { color, list } of buckets.values()) scene.add(new THREE5.Mesh((0, import_BufferGeometryUtils2.mergeGeometries)(list), mat(color)));
+  for (const { color, list } of buckets.values()) {
+    const worldMesh = new THREE5.Mesh((0, import_BufferGeometryUtils2.mergeGeometries)(list), mat(color));
+    worldMesh.castShadow = true;
+    worldMesh.receiveShadow = true;
+    scene.add(worldMesh);
+  }
   var lamps = {};
   {
     const parts = {};
@@ -7302,6 +7411,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       for (let i = 0; i < 2; i++) update(dt / 2);
     } else if (net) stepWorld(dt);
     beam.rotation.y += dt;
+    // Keep the shadow frustum centered on the active neighborhood as the player travels.
+    sun.position.set(P.x - 180, 260, P.z + 120);
+    sun.target.position.set(P.x, 0, P.z);
+    sun.target.updateMatrixWorld();
     view(paused ? 0 : dt);
     hud();
     showLights();
