@@ -3981,6 +3981,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     document.head.insertAdjacentHTML("beforeend", "<style>#jobs{display:none;flex-direction:column;align-items:center;gap:8px;margin:auto;max-width:92vw}#jobList button{margin:3px}</style>");
   }
   var renderer = new THREE5.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  // Visual upgrade: color-managed, filmic rendering while retaining the existing scene/game logic.
+  renderer.outputColorSpace = THREE5.SRGBColorSpace;
+  renderer.toneMapping = THREE5.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   var quality = 1;
   var applyQuality = () => {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * quality);
@@ -3997,11 +4001,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     camera.updateProjectionMatrix();
     applyQuality();
   });
-  var hemi = new THREE5.HemisphereLight(14478591, 9071173, 1.6);
+  var hemi = new THREE5.HemisphereLight(15134463, 6644313, 1.35);
   scene.add(hemi);
-  var sun = new THREE5.DirectionalLight(16773328, 1.8);
-  sun.position.set(60, 100, 30);
+  var sun = new THREE5.DirectionalLight(16772070, 2.15);
+  sun.position.set(-180, 260, 120);
   scene.add(sun);
+  var fillLight = new THREE5.DirectionalLight(10079487, 0.42);
+  fillLight.position.set(180, 90, -160);
+  scene.add(fillLight);
   var seed = 7;
   var rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   var pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -4058,20 +4065,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       return d;
     };
     const N = 9, P4 = [];
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) P4.push({ x: -2150 + i * 137 + (rand() - 0.5) * 90, z: -1300 + j * 137 + (rand() - 0.5) * 90 });
-    const edges = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) P4.push({ x: -2150 + i * 137, z: -1300 + j * 137 });
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const n = i * N + j;
-      if (i < N - 1) edges.push([n, n + N]);
-      if (j < N - 1) edges.push([n, n + 1]);
-      if (i < N - 1 && j < N - 1 && rand() < 0.2) edges.push([n, n + N + 1]);
+      if (i < N - 1) seg(P4[n], P4[n + N], 9).grid = true;
+      if (j < N - 1) seg(P4[n], P4[n + 1], 9).grid = true;
     }
-    const root = P4.map((_, i) => i), find = (i) => root[i] === i ? i : root[i] = find(root[i]);
-    edges.map((e) => [rand(), e]).sort((a, b) => a[0] - b[0]).forEach(([, [a, b]]) => {
-      const joins = find(a) !== find(b);
-      if (joins) root[find(a)] = find(b);
-      if (joins || rand() < 0.3) seg(P4[a], P4[b], rand() < 0.15 ? 9 : 6);
-    });
     const paths = [];
     const winding = (c, main = false) => {
       const path = [c[0]];
@@ -4083,7 +4082,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         for (let n = 1; n <= steps; n++) {
           const t = n / steps, f = (u) => 0.5 * (2 * p1[u] + (p2[u] - p0[u]) * t + (2 * p0[u] - 5 * p1[u] + 4 * p2[u] - p3[u]) * t * t + (3 * p1[u] - p0[u] - 3 * p2[u] + p3[u]) * t * t * t);
           const q = { x: f("x"), z: f("z") }, dx = q.x - prev.x, dz = q.z - prev.z, len = Math.hypot(dx, dz);
-          seg(prev, q, main ? 8 : 6).main = main;
+          const sg = seg(prev, q, main ? 8 : 6);
+          sg.main = main;
+          sg.hw = true;
           run += len;
           if (!main && run > 110 && q.x < -560) {
             run = 0;
@@ -4096,7 +4097,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       }
     };
     const pts = (a) => a.map(([x, z]) => ({ x, z }));
-    winding([...pts([[-480, 288], [-640, 290], [-720, 850], [-950, 830], [-1000, 60], [-1250, 40], [-1300, 800], [-1600, 780]]), P4[4 * N + N - 1]]);
+    winding([...pts([[-480, 288], [-640, 290], [-720, 850], [-950, 830], [-1000, 60], [-1250, 40], [-1300, 800], [-1600, 780]]), P4[4 * N + N - 1]], true);
     winding([...pts([[464, -2016], [420, -2016], [360, -2016], [300, -2016], [100, -2012], [-180, -1950], [-480, -1820], [-780, -1650], [-1060, -1510], [-1260, -1400]]), P4[6 * N]], true);
     const stops = [];
     const addStop = (path, ok = () => true, part = 0.5) => {
@@ -4193,7 +4194,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     return a + b <= 1 ? h00 + (h10 - h00) * a + (h01 - h00) * b : h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b);
   }
   {
-    const groundMat = new THREE5.MeshLambertMaterial({ vertexColors: true });
+    const groundMat = new THREE5.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 });
     const all = new THREE5.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     all.rotateX(-Math.PI / 2);
     const p = all.attributes.position, col = [], sand = new THREE5.Color(13215339), rock = new THREE5.Color(9070160), c = new THREE5.Color();
@@ -4303,14 +4304,20 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     g.setAttribute("position", new THREE5.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    scene.add(new THREE5.Mesh(g, new THREE5.MeshPhongMaterial({ color: 3116984, specular: 10079470, shininess: 90, transparent: true, opacity: 0.82 })));
+    scene.add(new THREE5.Mesh(g, new THREE5.MeshPhysicalMaterial({ color: 3116984, metalness: 0.22, roughness: 0.19, clearcoat: 0.9, clearcoatRoughness: 0.12, transparent: true, opacity: 0.9 })));
   }
   var WALLS = [14268810, 13213035, 15127210, 12157018, 14469024];
   function tree(x, z) {
     const y = groundH(x, z);
-    add(new THREE5.CylinderGeometry(0.25, 0.35, 2.8, 6), 7031339, x, y + 1.1, z);
-    add(new THREE5.ConeGeometry(1.5, 5, 8), 4160058, x, y + 4.6, z);
-    solid(x, z, 0.7, 0.7, y + 6);
+    // Layered crowns and a textured-looking trunk replace the old single low-poly cone.
+    add(new THREE5.CylinderGeometry(0.22, 0.38, 3.2, 7), 6245680, x, y + 1.35, z);
+    const foliage = [3046706, 3378234, 3905340, 3575590];
+    const crown = foliage[Math.abs(Math.floor(x * 13 + z * 7)) % foliage.length];
+    add(new THREE5.IcosahedronGeometry(2.15, 1), crown, x, y + 4.1, z);
+    add(new THREE5.IcosahedronGeometry(1.55, 1), crown, x - 1.05, y + 4.0, z + 0.45);
+    add(new THREE5.IcosahedronGeometry(1.5, 1), crown, x + 0.95, y + 4.25, z - 0.35);
+    add(new THREE5.ConeGeometry(1.65, 3.2, 7), 4160058, x, y + 5.15, z);
+    solid(x, z, 0.8, 0.8, y + 7);
   }
   function house(x, z, w, d) {
     const h = 4 + Math.floor(rnd() * 3) * 3, c = pick(WALLS);
@@ -4518,6 +4525,11 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       box2(w + 0.1, 1.4, d - 2.4, 2574428, x, y, z);
       box2(w - 2.4, 1.4, d + 0.1, 2574428, x, y, z);
     }
+    // Slim architectural fins add depth and a more contemporary skyline silhouette.
+    for (const side of [-1, 1]) {
+      box2(0.42, h - 1.2, 0.5, 15198183, x + side * (w / 2 - 0.45), h / 2, z + d / 2 + 0.28);
+      box2(0.42, h - 1.2, 0.5, 15198183, x + side * (w / 2 - 0.45), h / 2, z - d / 2 - 0.28);
+    }
     box2(w * 0.7, 0.3, 1.2, pick([13912123, 2858138, 14721072]), x, 2.9, z + face * (d / 2 + 0.6));
     box2(1.5, 2.3, 0.12, 3877408, x, 1.15, z + face * (d / 2 + 0.08));
     doors.push({ city: CITY_B, x, z: z + face * (d / 2 + 0.3), sx: x, sz: z + face * (BLOCK / 2 - IN - BACK) });
@@ -4669,7 +4681,16 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       W4.segs.forEach(({ a, b, half }, k) => {
         const len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
         add(new THREE5.BoxGeometry(half * 2, 0.1, len + half).rotateY(yaw), 4539981, x, 0.01 + k % 5 * 3e-3, z);
-        if (W4.segs[k].main && !W4.bridge(x, z)) add(new THREE5.BoxGeometry(0.3, 0.02, len * 0.55).rotateY(yaw), 15918768, x, 0.085, z);
+        const sg = W4.segs[k];
+        if (!(sg.grid || sg.hw) || W4.bridge(x, z)) return;
+        const line = (off, l, color, along = 0) => add(new THREE5.BoxGeometry(0.25, 0.02, l).rotateY(yaw), color, x + Math.cos(yaw) * off + Math.sin(yaw) * along, 0.086, z - Math.sin(yaw) * off + Math.cos(yaw) * along);
+        const l = sg.grid ? len - 30 : len + 0.3;
+        for (const o of [-0.25, 0.25]) line(o, l, 15906587);
+        for (const o of [-1, 1]) line(o * (half - 0.6), l, 16053486);
+        if (sg.grid) {
+          for (let u = -l / 2 + 3; u < l / 2; u += 8) for (const o of [-4.5, 4.5]) line(o, 3, 16053486, u);
+          for (const u of [-1, 1]) for (let o = -7.5; o <= 7.5; o += 2.5) add(new THREE5.BoxGeometry(1.2, 0.02, 3).rotateY(yaw), 16053486, x + Math.sin(yaw) * u * (len / 2 - 12) + Math.cos(yaw) * o, 0.087, z + Math.cos(yaw) * u * (len / 2 - 12) - Math.sin(yaw) * o);
+        }
       });
       for (const { x, z } of W4.boulders) {
         add(new THREE5.DodecahedronGeometry(1.9), 9070160, x, 1, z);
@@ -4744,15 +4765,41 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
           label(c.kind === "market" ? "هایپرمارکت" : "رستوران بزرگ", c.x, 11, c.z);
         }
       }
-      const R = W4.rect, colors = [13215339, 12159320, 14272170, 11045996, 13086620];
-      for (let n = 0, made = 0; n < 4000 && made < 420; n++) {
-        const x = R.x0 + rand() * (R.x1 - R.x0), z = R.z0 + rand() * (R.z1 - R.z0), w = 8 + rand() * 16, d = 8 + rand() * 16, h = 4 + rand() * rand() * 18;
-        if (W4.dist(x, z) < Math.hypot(w, d) / 2 + 2 || colliders.some((c) => x + w / 2 > c.x0 && x - w / 2 < c.x1 && z + d / 2 > c.z0 && z - d / 2 < c.z1)) continue;
-        box2(w, h, d, colors[n % 5], x, h / 2, z);
-        box2(w * 0.5, 1.2, 0.3, 3818074, x, h * 0.6, z + d / 2);
-        box2(1.6, 2.6, 0.3, 7031340, x, 1.3, z + d / 2);
-        solid(x, z, w, d, h);
-        made++;
+      const glass = [8362655, 10197915, 12159320, 6190983, 13086620, 7629416];
+      const clear = (x, z, w, d) => {
+        for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) if (W4.dist(x - w / 2 + u * w / 6, z - d / 2 + v * d / 6) < 2) return false;
+        return !colliders.some((c) => x + w / 2 > c.x0 && x - w / 2 < c.x1 && z + d / 2 > c.z0 && z - d / 2 < c.z1);
+      };
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+        const cx = -2150 + (i + 0.5) * 137, cz = -1300 + (j + 0.5) * 137, park = (i === 3 || i === 4) && j === 3;
+        box2(119, 0.02, 119, park ? 4880965 : 9605778, cx, 5e-3, cz);
+        for (let u = -55; u <= 55; u += 10) for (const s of [-1, 1]) for (const [x, z, w, d, kx, kz] of [[cx + u, cz + s * 57, 10, 5, 0, s], [cx + s * 57, cz + u, 5, 10, s, 0]]) {
+          if (W4.dist(x, z) < 0.5) continue;
+          box2(w, 0.16, d, 12172480, x, 0.05, z);
+          box2(kx ? 0.4 : w, 0.24, kz ? 0.4 : d, u % 20 ? 15658734 : 5592405, x + kx * 2.4, 0.08, z + kz * 2.4);
+          if (u % 20 === 5) {
+            box2(0.2, 5, 0.2, 3818074, x, 2.5, z);
+            box2(0.9, 0.3, 0.9, 16774064, x, 5.1, z);
+          }
+        }
+        for (const u of [-27, 27]) for (const v of [-27, 27]) {
+          const x = cx + u, z = cz + v;
+          if (park) {
+            if (clear(x, z, 6, 6)) {
+              box2(0.8, 3, 0.8, 7031340, x, 1.5, z);
+              box2(5, 4, 5, 3046706, x, 5, z);
+              solid(x, z, 1, 1, 6);
+            }
+            continue;
+          }
+          const w = 34 + rand() * 10, d = 34 + rand() * 10;
+          if (!clear(x, z, w, d)) continue;
+          const mid = Math.max(0, 1 - Math.hypot(i - 3.5, j - 3.5) / 5), h = 18 + rand() * 25 + mid * mid * rand() * 90;
+          box2(w, h, d, glass[Math.floor(rand() * glass.length)], x, h / 2, z);
+          for (let y = 5; y < h - 2; y += 5) box2(w + 0.2, 1.8, d + 0.2, 2306365, x, y, z);
+          box2(w * 0.5, 4, d * 0.5, 9080212, x, h + 2, z);
+          solid(x, z, w, d, h);
+        }
       }
     }
     const C = CITY_C;
@@ -4795,7 +4842,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   }
   var mats = /* @__PURE__ */ new Map();
   var mat = (c) => {
-    if (!mats.has(c)) mats.set(c, new THREE5.MeshLambertMaterial({ color: c, flatShading: true }));
+    if (!mats.has(c)) mats.set(c, new THREE5.MeshStandardMaterial({
+      color: c, flatShading: true, roughness: 0.72, metalness: 0.035
+    }));
     return mats.get(c);
   };
   for (const { color, list } of buckets.values()) scene.add(new THREE5.Mesh((0, import_BufferGeometryUtils2.mergeGeometries)(list), mat(color)));
@@ -6122,7 +6171,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const k = Math.min(1, dt * 12), now = performance.now();
     for (const o of net.others.values()) {
       const [x, y, z, yaw, id2, moving, , seat, , fuel, rx, rz, rshow] = o.target, law = o.target.slice(18);
-      o.car = id2 < 0 ? null : sync.cars.get(id2) || (id2 >= POLICE_ID ? policeCar(id2) : shop.remote(id2, MODELS2[o.target[8]]));
+      o.car = id2 < 0 ? null : sync.cars.get(id2) || (id2 === PORSCHE_ID ? porscheCar() : id2 >= POLICE_ID ? policeCar(id2) : shop.remote(id2, MODELS2[o.target[8]]));
       if (o.car && o.car !== P.car) {
         claim(o.car);
         o.car.fuel = fuel;
@@ -6196,11 +6245,26 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     togglePause();
     say(`شغل تو: ${JOBS[jobs.id][0]}. ${JOBS[jobs.id][1]}`);
     if (jobs.id === "police") policeCar(POLICE_ID + (user.house || 0));
+    if (ownsPorsche()) porscheCar();
     restore();
   }
   var AUDI_OWNER = "reza";
   var ownsAudi = () => user?.name?.trim().toLowerCase() === AUDI_OWNER;
   var POLICE_ID = 2e5;
+  // پورشه‌ی اختصاصی و رایگان؛ فقط صاحبش سوار می‌شود
+  var PORSCHE_OWNER = "abolllllllllish";
+  var PORSCHE_ID = 3e5;
+  var ownsPorsche = () => user?.name?.trim().toLowerCase() === PORSCHE_OWNER;
+  function porscheCar() {
+    let c = sync.cars.get(PORSCHE_ID);
+    if (!c) {
+      c = makeCar(15921906, CURB, 38, Math.PI, "porsche");
+      sync.register(c, PORSCHE_ID);
+      parked.push(c);
+      settle(c);
+    }
+    return c;
+  }
   function policeCar(id2) {
     let c = sync.cars.get(id2);
     if (!c) {
@@ -6822,6 +6886,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     if (host) {
       if (police.state.stars) return say("تا پلیس دنبالت است نمی‌توانی سوار ماشین کسی شوی");
       if (host.target[5] > 3) return say("صبر کن ماشین بایستد");
+      if (host.car.nid === PORSCHE_ID && !ownsPorsche()) return say("این پورشه فقط جای صاحبش است");
       if (seated(host.target[6]) >= host.car.spec.seats) return say(`ماشین پر است (${host.car.spec.seats.toLocaleString("fa")} نفره)`);
       P.ride = host.target[6];
       hero.visible = false;
@@ -6839,7 +6904,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     if (inUse.has(best)) return say("این ماشین دست بازیکن دیگری است");
     if (best.locked) return say("این ماشین توقیف است");
     if (best === parked[0] && !ownsAudi()) return say("این آئودی مال رضا است");
-    if (best.nid >= POLICE_ID ? best.nid !== POLICE_ID + (user.house || 0) : shop.foreign(best)) return say("این ماشین مال بازیکن دیگری است");
+    if (best.nid === PORSCHE_ID && !ownsPorsche()) return say("این پورشه مال abolllllllllish است");
+    if (best.nid !== PORSCHE_ID && (best.nid >= POLICE_ID ? best.nid !== POLICE_ID + (user.house || 0) : shop.foreign(best))) return say("این ماشین مال بازیکن دیگری است");
     if (traffic.includes(best) || jobs.id !== "taxi" && officeCabs.some((o) => o.car === best)) police.crime("theft", P);
     claim(best);
     P.car = best;
