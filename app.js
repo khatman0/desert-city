@@ -3057,7 +3057,7 @@
   var mix = (a) => [...a].sort(() => Math.random() - 0.5);
   var fa3 = (n) => n.toLocaleString("fa");
   function createJobs({ places, player, earn, fine, say: say2, save, split }) {
-    let id2 = null, left = PERIOD, count = 0, warn = 0, ban = 0, rest = 0, stay = 0, pot = 0, clock2 = 0, grow = 0, stage = 0, open = false, turf = {};
+    let id2 = null, left = PERIOD, count = 0, warn = 0, ban = 0, rest = 0, stay = 0, pot = 0, clock2 = 0, grow = 0, stage = 0, open = false, turf = {}, home = "";
     document.head.insertAdjacentHTML("beforeend", `<style>#workBtn{display:none;position:fixed;bottom:262px;right:12px;font-size:18px;padding:12px 22px;background:#1f5f8b}
 #work{display:none;position:fixed;inset:0;z-index:12;background:#000b;align-items:center;justify-content:center}
 #workBox{width:min(400px,92vw);max-height:92%;overflow:auto;background:#1f2a26;border-radius:14px;padding:12px;text-align:center}
@@ -3192,6 +3192,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       get open() {
         return open;
       },
+      get home() {
+        return home;
+      },
+      set home(v) {
+        home = v;
+      },
       get banned() {
         return ban > 0;
       },
@@ -3216,15 +3222,6 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         }
         if (ban > 0) ban -= dt;
         else if ((left -= dt) <= 0) {
-          if (count < NEED) {
-            fine(MISS);
-            warn++;
-            if (warn >= 3) {
-              warn = 0;
-              ban = BAN;
-              say2("سه اخطار! از کار تعلیق شدی");
-            } else say2(`کم‌کاری! جریمه ${toman(MISS)} — اخطار ${fa3(warn)} از ۳`);
-          }
           left = PERIOD;
           count = 0;
           save();
@@ -3241,15 +3238,16 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         el("workBtn").style.display = !paused2 && !open && !["police", "taxi", "post", "mafia", "thief", "killer"].includes(id2) && near() ? "block" : "none";
         if (paused2 && open) close();
       },
-      status: () => !id2 ? "" : ban > 0 ? `${JOBS[id2][0]} — تعلیق: ${fa3(Math.ceil(ban))} ثانیه` : `${JOBS[id2][0]} — کار: ${fa3(Math.min(count, NEED))} از ${fa3(NEED)} تا ${fa3(Math.ceil(left))} ثانیه — اخطار: ${fa3(warn)}`,
-      save: () => ({ turf, pot, left: Math.ceil(left), count, warn, ban: Math.ceil(Math.max(0, ban)) }),
+      status: () => !id2 ? "" : `${JOBS[id2][0]}${home ? ` (شهر ${home})` : ""} — کارهای این دوره: ${fa3(count)}`,
+      save: () => ({ home, turf, pot, left: Math.ceil(left), count, warn, ban: Math.ceil(Math.max(0, ban)) }),
       load(s = {}) {
         if (Number.isFinite(s.left)) left = s.left;
         pot = s.pot || 0;
         turf = { ...s.turf };
+        home = s.home || "";
         count = s.count || 0;
-        warn = s.warn || 0;
-        ban = s.ban || 0;
+        warn = 0;
+        ban = 0;
       }
     };
   }
@@ -5473,7 +5471,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       el("gangBox").replaceChildren(Object.assign(document.createElement("p"), { textContent: title }), ...all.map(([t, f]) => Object.assign(document.createElement("button"), { textContent: t, onclick: f, style: "margin:4px" })));
       el("gang").style.display = "flex";
     };
-    const pickJob = (forced) => menu(forced ? "سابقه‌دار شدی؛ دیگر نمی‌توانی مافیا یا گادفادر باشی. شغل تازه انتخاب کن:" : "شغل تازه را انتخاب کن:", Object.entries(JOBS).filter(([k]) => !(record && ["mafia", "godfather"].includes(k)) && k !== jobs.id).map(([k, [name]]) => [name, () => {
+    const pickJob = (forced) => menu(forced ? "سابقه‌دار شدی؛ دیگر نمی‌توانی مافیا یا گادفادر باشی. شغل تازه انتخاب کن:" : jobs.id === "godfather" ? "اگر شغلت را عوض کنی، خزانه و محله‌هایت از دست می‌روند. شغل تازه:" : "شغل تازه را انتخاب کن:", Object.entries(JOBS).filter(([k]) => !(record && ["mafia", "godfather"].includes(k)) && k !== jobs.id).map(([k, [name]]) => [name, () => {
       jobs.load({ left: 300 });
       jobs.id = k;
       order = null;
@@ -5512,8 +5510,15 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       ["اعلان جنگ به یک گادفادر (۱ میلیون)", () => menu("سر کدام محله؟", Array.from({ length: turfCount() }, (_, i) => i).filter((i) => owner(i) && owner(i) !== user?.name).map((i) => [`${placeName(mob.shops[i * 4].x, mob.shops[i * 4].z)} — ${owner(i)}`, () => declare(i)]))],
       ["فرستادن نوچه‌ها برای محله (۲ میلیون)", () => menu("کدام محله؟", Array.from({ length: turfCount() }, (_, i) => [`${placeName(mob.shops[i * 4].x, mob.shops[i * 4].z)} — ${owner(i) || "آزاد"}`, () => sendGoons(i)]))]
     ]);
+    document.body.insertAdjacentHTML("beforeend", '<button id="swapBtn" style="display:none;position:fixed;top:30px;left:50%;transform:translateX(-50%);z-index:12;font-size:13px;padding:5px 12px">تغییر شغل</button>');
+    el("swapBtn").onclick = () => {
+      if (police.state.stars) return say("وقتی تحت تعقیبی نمی‌توانی شغل عوض کنی");
+      if (P.cell > 0 || P.dead > 0) return;
+      pickJob(false);
+    };
     setInterval(() => {
       if (!user || !progress.ready) return;
+      el("swapBtn").style.display = P.cell > 0 || P.dead > 0 || el("gang").style.display !== "none" ? "none" : "block";
       if (beat++ % 5 === 0) {
         syncBook();
         send({ k: "gang", job: jobs.id, book });
@@ -5643,11 +5648,147 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     };
   }
   var gang = createGang();
+  // crowd.js: عابر و ترافیک دور بازیکن؛ شب کم و روز زیاد. محلی است و همگام‌سازی نمی‌شود
+  function createCrowd() {
+    const nodes = new Map(), edges = [];
+    const node = (q) => {
+      const k = Math.round(q.x) + "," + Math.round(q.z);
+      if (!nodes.has(k)) nodes.set(k, { x: q.x, z: q.z, next: [] });
+      return nodes.get(k);
+    };
+    const link = (p, q, walk, weight = 1) => {
+      const a = node(p), b = node(q);
+      if (a === b || a.next.some((e) => e.to === b)) return;
+      for (const [from, to] of [[a, b], [b, a]]) {
+        const e = { from, to, walk, len: Math.hypot(to.x - from.x, to.z - from.z), weight };
+        from.next.push(e);
+        edges.push(e);
+      }
+    };
+    for (const a of roads.nodes) for (const b of a.next) link(a, b, 10.6);
+    const C = CITY_C, at = (i, j) => ({ x: C.ox + i * BLOCK, z: j * BLOCK });
+    for (let i = C.i0; i <= C.i1; i++) for (let j = C.j0; j <= C.j1; j++) {
+      if (i < C.i1) link(at(i, j), at(i + 1, j), 10.6);
+      if (j < C.j1) link(at(i, j), at(i, j + 1), 10.6);
+    }
+    for (let k = 1; k < HIGHWAY.length; k++) link(HIGHWAY[k - 1], HIGHWAY[k], 0, 2);
+    const inCity4 = (q) => q.x > -2210 && q.x < -990 && q.z > -1360 && q.z < -140;
+    for (const { a, b, half } of W4.segs) if (half === 6 || half === 9 && inCity4(a) && inCity4(b)) link(a, b, inCity4(a) ? half + 1 : 0);
+    const KIND = ["samand", "peykan", "p206", "pickup", "suv", "taxi", "sport"];
+    const PAINT = [2976991, 15921906, 2238513, 11680328, 4165471, 14719789, 8085159, 9214629];
+    const cars = Array.from({ length: 28 }, (_, n) => ({ g: makeCar(PAINT[n % 8], 0, 0, 0, KIND[n % 7]).g, car: true, speed: 7 + n % 5 }));
+    const people = Array.from({ length: 44 }, (_, n) => {
+      const g = person([3903141, 10632050, 5601862, 16032345, 15658734, 3355460][n % 6], 3816004);
+      scene.add(g);
+      return { g, speed: 1.1 + n % 4 * 0.2, t: n };
+    });
+    const all = cars.concat(people);
+    for (const m of all) m.g.visible = false;
+    let near = [], walkable = [], scan = 0, slow = 0;
+    const pick2 = (list) => {
+      let r = Math.random() * list.reduce((v, e) => v + e.len * e.weight, 0);
+      return list.find((e) => (r -= e.len * e.weight) <= 0);
+    };
+    const aim = (m) => {
+      const e = m.edge, ux = (e.to.x - e.from.x) / e.len, uz = (e.to.z - e.from.z) / e.len, side = m.car ? 2.8 : e.walk, short = e.len > side * 2 + 2 ? side : 0;
+      m.tx = e.to.x - ux * short - uz * side;
+      m.tz = e.to.z - uz * short + ux * side;
+    };
+    const place3 = (m) => {
+      m.g.position.set(m.x, groundH(m.x, m.z), m.z);
+      m.g.rotation.y = m.yaw;
+    };
+    return {
+      update(dt) {
+        const day = Math.max(0, Math.min(1, Math.cos(((Date.now() / 24e4 + 0.1) % 1 - 0.15) * Math.PI * 2) * 1.5 + 0.5));
+        slow += (Math.min(dt, 0.1) - slow) * 0.02;
+        const amount = (0.35 + 0.65 * day) * (slow > 0.045 ? 0.65 : 1);
+        if ((scan -= dt) <= 0) {
+          scan = 1;
+          near = edges.filter((e) => Math.hypot(e.from.x - P.x, e.from.z - P.z) < 210);
+          walkable = near.filter((e) => e.walk);
+        }
+        const room = near.reduce((v, e) => v + e.len * e.weight, 0) / 2, walkRoom = walkable.reduce((v, e) => v + e.len, 0) / 2;
+        const limit = [Math.min(cars.length * amount, room / 18), Math.min(people.length * amount, walkRoom / 12)];
+        let born = 0;
+        for (const [group, list] of [cars, people].entries()) list.forEach((m, n) => {
+          const far = m.edge && Math.hypot(m.x - P.x, m.z - P.z) > 240;
+          if (far || n >= limit[group]) {
+            m.edge = null;
+            m.g.visible = false;
+          }
+          if (n >= limit[group]) return;
+          if (!m.edge) {
+            const e = born < 3 && pick2(group ? walkable : near);
+            if (!e) return;
+            const d = Math.random() * e.len, x = e.from.x + (e.to.x - e.from.x) * d / e.len, z = e.from.z + (e.to.z - e.from.z) * d / e.len;
+            if (Math.hypot(x - P.x, z - P.z) < 35 || list.some((o) => o.edge && Math.hypot(o.x - x, o.z - z) < 8)) return;
+            born++;
+            m.edge = e;
+            m.stuck = 0;
+            aim(m);
+            const ux = (e.to.x - e.from.x) / e.len, uz = (e.to.z - e.from.z) / e.len, side = m.car ? 2.8 : e.walk;
+            m.x = x - uz * side;
+            m.z = z + ux * side;
+            m.yaw = Math.atan2(m.tx - m.x, m.tz - m.z);
+            place3(m);
+            m.g.visible = true;
+          }
+          const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
+          const ahead = (x, z) => {
+            const f = (x - m.x) * fx + (z - m.z) * fz;
+            return f > 0 && f < 9 && Math.abs((x - m.x) * fz - (z - m.z) * fx) < 2.2;
+          };
+          let go = m.speed;
+          if (m.car) {
+            if (ahead(P.x, P.z) || traffic.some((c) => c.drive && ahead(c.g.position.x, c.g.position.z)) || cars.some((o) => o !== m && o.edge && Math.cos(o.yaw - m.yaw) > 0.5 && ahead(o.x, o.z))) go = 0;
+            if (P.car && Math.hypot(P.x - m.x, P.z - m.z) < 3.2) {
+              go = 0;
+              P.car.v *= 0.5;
+            }
+          }
+          m.stuck = go ? 0 : m.stuck + dt;
+          if (m.stuck > 8 && Math.hypot(P.x - m.x, P.z - m.z) > 20) {
+            m.edge = null;
+            m.g.visible = false;
+            return;
+          }
+          let step2 = go * dt;
+          for (let hop = 0; hop < 4 && step2 > 0; hop++) {
+            const dx = m.tx - m.x, dz = m.tz - m.z, left = Math.hypot(dx, dz), part = Math.min(step2, left);
+            if (left > 0.01) {
+              m.x += dx / left * part;
+              m.z += dz / left * part;
+              const turn = Math.atan2(dx, dz) - m.yaw;
+              m.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8);
+            }
+            step2 -= part;
+            if (left - part < 0.05) {
+              const e = m.edge, on = e.to.next.filter((q) => q.to !== e.from && (m.car || q.walk));
+              m.edge = on.length ? on[Math.random() * on.length | 0] : e.to.next.find((q) => q.to === e.from);
+              aim(m);
+            }
+          }
+          place3(m);
+          if (!m.car) pose(m.g, m.t += dt * 6, 0.6);
+        });
+      },
+      count: () => [cars.filter((m) => m.g.visible).length, people.filter((m) => m.g.visible).length]
+    };
+  }
+  var crowd = createCrowd();
   // branches.js: میز اصلی + میز دوم، و دو شعبه‌ی دو نفره در هر شهر (۶ جا برای هر شغل)
   var openSpots = {};
   var shopsOf = (kind) => FOOD_PLACES.filter((f) => f.kind === kind).map((f) => ({ x: f.x, z: f.z - 3.4 }));
   var mainSpots = (job) => job === "banker" ? BANKS.map((b) => ({ x: b.x, z: b.z - 3.2 })) : job === "market" ? shopsOf("market") : job === "chef" ? shopsOf("restaurant") : job === "fruit" ? [{ x: 83.5, z: 52 }, { x: 472.7, z: 52 }] : job === "post" ? [POST] : [FARM];
-  var jobSpots = (job) => [...mainSpots(job), ...openSpots[job] || []];
+  var cityOf = (q) => q.x < -990 ? "۴" : q.z < -1500 ? "۳" : q.x > 376 ? "۲" : "۱";
+  var jobSpots = (job) => {
+    const all = [...mainSpots(job), ...openSpots[job] || []];
+    if (job !== jobs.id || !all.length) return all;
+    jobs.home ||= cityOf(nearestOf(all, P));
+    const mine = all.filter((q) => cityOf(q) === jobs.home);
+    return mine.length ? mine : all;
+  };
   var bankSpots = () => [...BANKS, ...(openSpots.banker || []).map((q2) => ({ x: q2.x, z: q2.z + 3.2 }))];
   var openShops = () => [["market", "market"], ["chef", "restaurant"]].flatMap(([job, kind]) => (openSpots[job] || []).map((q2) => ({ kind, x: q2.x, z: q2.z + 3.4 })));
   {
@@ -6779,6 +6920,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     refuel(dt);
     updateDamage(dt);
     mob.update(dt);
+    crowd.update(dt);
     gang.tick(dt);
     sound(police.cars().some((c) => Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 90));
     if (P.dead > 0) return;
