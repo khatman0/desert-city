@@ -1307,13 +1307,14 @@
     let prev = null, time = 0;
     const flat2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const pos = (o) => o.g.position;
-    const LEVEL = { rob: 2, murder: 3, smuggle: 2, extort: 2, raid: 4, theft: 2, light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
+    const LEVEL = { rob: 2, murder: 3, smuggle: 2, extort: 2, raid: 4, war: 3, theft: 2, light: 1, ram: 2, injure: 2, kill: 3, cop: 5 };
     const TEXT = {
       rob: "دزدی کردی! پلیس دنبالت است",
       murder: "قتل! پلیس دنبالت است",
       smuggle: "محموله لو رفت! پلیس دنبالت است",
       extort: "باج‌گیری گزارش شد!",
       raid: "حمله به کلانتری! همه‌ی مأمورها دنبالت‌اند",
+      war: "درگیری مسلحانه گزارش شد!",
       theft: "ماشین دزدیدی! پلیس دنبالت است",
       light: "از چراغ قرمز رد شدی! بزن کنار و منتظر پلیس بمان",
       ram: "به ماشین پلیس کوبیدی!",
@@ -2324,7 +2325,7 @@
     }
     const near = () => {
       const p = player();
-      return p.car || p.ride || p.dead > 0 ? null : [...FOOD_PLACES, ...openShops()].find((f) => Math.hypot(p.x - f.x, p.z - f.z) < 3)?.kind || null;
+      return p.car || p.ride || p.dead > 0 ? null : [...FOOD_PLACES, ...W4.stops.flatMap((c) => [{ x: c.x - 26, z: c.z - 12, kind: "restaurant" }, { x: c.x + 6, z: c.z - 12, kind: "market" }]), ...W4.food, ...openShops()].find((f) => Math.hypot(p.x - f.x, p.z - f.z) < 3)?.kind || null;
     };
     const show = (kind) => {
       open = kind;
@@ -3338,7 +3339,13 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       });
       const g = spawnNPC2(n * 3), tag2 = nameTag2("نوچه‌ی مافیا");
       scene2.add(g, tag2);
-      men.push({ g, tag: tag2, line, t: 0 });
+      const bag = new THREE5.Mesh(new THREE5.BoxGeometry(0.4, 0.45, 0.3), new THREE5.MeshLambertMaterial({ color: 3050327 }));
+      bag.position.set(0.45, 0.8, 0);
+      const take = nameTag2("💰 باج می‌گیرد");
+      scene2.add(take);
+      bag.visible = take.visible = false;
+      g.add(bag);
+      men.push({ g, tag: tag2, line, t: 0, bag, take, visit: null });
     }
     const flags = [];
     for (let i = 0; i < Math.floor(shops.length / 4); i++) {
@@ -3360,8 +3367,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       return g;
     });
     let raid = null, raidLeft = 0, phase = 0;
+    const visits = {};
     return {
       shops,
+      take(name) {
+        const n = visits[name] || 0;
+        visits[name] = 0;
+        return n;
+      },
       flags(ownerOf) {
         flags.forEach((f, i) => {
           const o = ownerOf(i);
@@ -3403,6 +3416,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
           m.g.rotation.y = f ? Math.atan2(b.sx - a.sx, b.sz - a.sz) : Math.atan2(a.x - x, a.z - z);
           m.t += dt * 6;
           pose2(m.g, m.t, f ? 0.6 : 0);
+          const boss = flags[n]?.owner, visit = Math.floor(clock2);
+          m.bag.visible = !!boss;
+          m.take.visible = !!boss && !f;
+          m.take.position.set(x, 3, z);
+          if (boss && m.visit !== null && visit > m.visit) visits[boss] = (visits[boss] || 0) + 2e4;
+          m.visit = visit;
         }
       }
     };
@@ -4047,7 +4066,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       if (joins) root[find(a)] = find(b);
       if (joins || rand() < 0.3) seg(P4[a], P4[b], rand() < 0.15 ? 9 : 6);
     });
+    const paths = [];
     const winding = (c) => {
+      const path = [c[0]];
+      paths.push(path);
       let prev = c[0], run = 0, side = 1;
       for (let k = 0; k < c.length - 1; k++) {
         const p0 = c[Math.max(0, k - 1)], p1 = c[k], p2 = c[k + 1], p3 = c[Math.min(c.length - 1, k + 2)];
@@ -4063,14 +4085,63 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
             boulders.push({ x: q.x - dz / len * 4 * side, z: q.z + dx / len * 4 * side });
           }
           prev = q;
+          path.push(q);
         }
       }
     };
     const pts = (a) => a.map(([x, z]) => ({ x, z }));
     winding([...pts([[-480, 288], [-640, 290], [-720, 850], [-950, 830], [-1000, 60], [-1250, 40], [-1300, 800], [-1600, 780]]), P4[4 * N + N - 1]]);
     winding([...pts([[464, -2016], [420, -2016], [360, -2016], [300, -2016], [200, -2020], [120, -1500], [-150, -1520], [-220, -2100], [-500, -2080], [-560, -1450], [-850, -1430], [-900, -1900], [-1300, -1880]]), P4[6 * N]]);
-    return { segs, dist, boulders, rand, rect: { x0: -2210, x1: -990, z0: -1360, z1: -140 }, bridge: (x, z) => Math.abs(z + 2016) < 8 && x > 336 && x < 444 };
+    const stops = [];
+    const addStop = (path, ok = () => true, part = 0.5) => {
+      const along = [0];
+      for (let i = 1; i < path.length; i++) along.push(along[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
+      const mid = along.findIndex((v) => v >= along[along.length - 1] * part);
+      for (let n = 0; n < path.length; n++) {
+        const k = mid + (n % 2 ? -(n + 1) / 2 : n / 2), a = path[k], b = path[k + 1];
+        if (!a || !b) continue;
+        const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        for (const side of [1, -1]) {
+          const c = { x: a.x - (b.z - a.z) / len * 62 * side, z: a.z + (b.x - a.x) / len * 62 * side };
+          let free = true;
+          for (let u = -44; u <= 44 && free; u += 11) for (let w = -30; w <= 30 && free; w += 10) free = dist(c.x + u, c.z + w) > 3 && ok(c.x + u, c.z + w);
+          if (!free) continue;
+          seg(a, c, 9);
+          seg({ x: c.x - 29, z: c.z }, c, 30);
+          seg(c, { x: c.x + 29, z: c.z }, 30);
+          for (let i = boulders.length - 1; i >= 0; i--) if (Math.hypot(boulders[i].x - c.x, boulders[i].z - c.z) < 90) boulders.splice(i, 1);
+          stops.push(c);
+          return;
+        }
+      }
+    };
+    for (const path of paths) for (const part of [1 / 3, 2 / 3]) addStop(path, (x) => x < 250 || x > 500, part);
+    const addPlot = (hw, hd) => {
+      const spots = [];
+      for (let x = -2150 + hw; x <= -1050 - hw; x += 8) for (let z = -1300 + hd; z <= -200 - hd; z += 8) spots.push({ x, z });
+      spots.sort((a, b) => Math.hypot(a.x + 1600, a.z + 750) - Math.hypot(b.x + 1600, b.z + 750));
+      const c = spots.find((q) => {
+        for (let u = 0; u <= 8; u++) for (let w = 0; w <= 8; w++) if (dist(q.x - hw + u * hw / 4, q.z - hd + w * hd / 4) < 2) return false;
+        return true;
+      });
+      if (!c) return null;
+      let road = null, best = 1e9;
+      for (const { a } of segs) {
+        const d = Math.hypot(a.x - c.x, a.z - c.z);
+        if (d < best) {
+          best = d;
+          road = a;
+        }
+      }
+      seg(road, c, 7);
+      seg({ x: c.x - hw + hd / 2, z: c.z }, c, hd);
+      seg(c, { x: c.x + hw - hd / 2, z: c.z }, hd);
+      return c;
+    };
+    const plots = { hospital: addPlot(32, 28), police: addPlot(40, 30), pump: addPlot(34, 28), market: addPlot(27, 19), restaurant: addPlot(27, 19), bank: addPlot(23, 20) };
+    return { plots, food: [], segs, dist, boulders, rand, stops, addStop, clinics: [], rect: { x0: -2210, x1: -990, z0: -1360, z1: -140 }, bridge: (x, z) => Math.abs(z + 2016) < 8 && x > 336 && x < 444 };
   })();
+  W4.addStop(HIGHWAY, (x, z) => x > 500 && Math.abs(x - hwX(z)) > 12);
   var FLAT = [W4.rect, CITY_C, { x0: 1040, x1: 1190, z0: 40, z1: 340 }, ...CITIES, { x0: -22, x1: 22, z0: -372, z1: -326 }, { x0: CITY_A.x1, x1: CITY_B.x0, z0: -8, z1: 8 }];
   var outside = (x, z) => Math.min(hwDist(x, z), Math.max(0, W4.dist(x, z)), ...FLAT.map((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))));
   var RIVER_HALF = 34;
@@ -4586,6 +4657,71 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         solid(x, -2016 + s, 10, 0.5, 2);
       }
       box2(108, 0.6, 16, 9070160, 390, -0.25, -2016);
+      for (const c of W4.stops) {
+        const api = { box: box2, solid };
+        buildFood(api, { x: c.x - 26, z: c.z - 12, kind: "restaurant" }, nameTag, scene);
+        buildFood(api, { x: c.x + 6, z: c.z - 12, kind: "market" }, nameTag, scene);
+        const hx = c.x + 33, hz = c.z - 14;
+        box2(14, 4.2, 9, 16053488, hx, 2.1, hz);
+        solid(hx, hz, 14, 9, 4.2);
+        box2(2.4, 0.7, 0.2, 14036783, hx, 3, hz + 4.6);
+        box2(0.7, 2.4, 0.2, 14036783, hx, 3, hz + 4.6);
+        box2(2, 2.4, 0.2, 3104115, hx - 4, 1.2, hz + 4.6);
+        const tag = nameTag("درمانگاه");
+        tag.position.set(hx, 6, hz + 4);
+        scene.add(tag);
+        W4.clinics.push({ x: hx, z: hz + 8 });
+        box2(20, 0.5, 9, 14036783, c.x, 4.6, c.z + 17);
+        for (const u of [-9, 9]) box2(0.5, 4.6, 0.5, 14278112, c.x + u, 2.3, c.z + 17);
+        for (const u of [-3, 3]) {
+          box2(1, 1.8, 0.7, 14721072, c.x + u, 0.9, c.z + 17);
+          solid(c.x + u, c.z + 17, 1, 0.7, 1.8);
+        }
+        pumps.push({ x: c.x, z: c.z + 17 });
+        const sign = nameTag("پمپ بنزین");
+        sign.position.set(c.x, 6.5, c.z + 17);
+        scene.add(sign);
+      }
+      const big = (cx, cz, k, build) => {
+        const add0 = add, solid0 = solid;
+        add = (g, c, x, y, z) => add0(g.scale(k, k, k), c, cx + (x - cx) * k, y * k, cz + (z - cz) * k);
+        solid = (x, z, w, d, h) => solid0(cx + (x - cx) * k, cz + (z - cz) * k, w * k, d * k, h * k);
+        build({ box: (...a) => box2(...a), solid: (...a) => solid(...a) });
+        add = add0;
+        solid = solid0;
+      };
+      const label = (text, x, y, z) => {
+        const tag = nameTag(text);
+        tag.scale.multiplyScalar(3);
+        tag.position.set(x, y, z);
+        scene.add(tag);
+      };
+      const { hospital: h, police: pd, pump, market, restaurant, bank: bk } = W4.plots;
+      if (h) {
+        big(h.x, h.z, 2, () => hospital(h.x, h.z));
+        HOSPITALS.push({ x: h.x, z: h.z - 13 });
+        label("بیمارستان مرکزی", h.x, 24, h.z);
+      }
+      if (pd) {
+        const x = pd.x - 10, z = pd.z + 2;
+        big(x, z, 1.6, () => station(x, z));
+        STATIONS.push({ x, z: z - 24, cell: { x: x + 30.4, z: z + 9.6 } });
+        label("کلانتری مرکزی", x, 18, z + 12);
+      }
+      if (pump) {
+        big(pump.x, pump.z, 2, () => petrolStation(pump.x, pump.z - 12, 15328474, 13912123));
+        label("پمپ بنزین بزرگ", pump.x, 15, pump.z);
+      }
+      for (const [c, kind] of [[market, "market"], [restaurant, "restaurant"]]) if (c) {
+        big(c.x, c.z, 1.7, (api) => buildFood(api, { x: c.x, z: c.z, kind }, nameTag, scene));
+        W4.food.push({ x: c.x, z: c.z, kind });
+        label(kind === "market" ? "هایپرمارکت" : "رستوران بزرگ", c.x, 11, c.z);
+      }
+      if (bk) {
+        const at = { x: bk.x, z: bk.z };
+        big(at.x, at.z, 1.5, (api) => buildBank(api, nameTag, scene, at));
+        BANKS.push(at);
+      }
       const R = W4.rect, colors = [13215339, 12159320, 14272170, 11045996, 13086620];
       for (let n = 0, made = 0; n < 4000 && made < 420; n++) {
         const x = R.x0 + rand() * (R.x1 - R.x0), z = R.z0 + rand() * (R.z1 - R.z0), w = 8 + rand() * 16, d = 8 + rand() * 16, h = 4 + rand() * rand() * 18;
@@ -5129,29 +5265,198 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     let order = null, shown = "", beat = 0, hold = 0, started = false, hidden = 0;
     const HOLD = { hood: 20, station: 30 }, RAID_COST = 2e6;
     const turfCount = () => Math.floor(mob.shops.length / 4);
-    const owner = (i) => {
-      let best = null, at = 0;
-      if (jobs.id === "godfather" && !record && jobs.save().turf[i]) {
-        best = user?.name;
-        at = jobs.save().turf[i];
-      }
-      for (const [name, v] of seen) if (v.job === "godfather" && Date.now() - v.at < 12e3 && v.turf?.[i] > at) {
-        best = name;
-        at = v.turf[i];
-      }
-      return best;
+    const book = {};
+    const merge = (from) => {
+      for (const [i, e] of Object.entries(from || {})) if (e && typeof e === "object" && e.at > (book[i]?.at || 0)) book[i] = { by: e.by, at: e.at };
     };
+    try {
+      merge(JSON.parse(localStorage.getItem("desert-turf")));
+    } catch {
+    }
+    const keepBook = () => {
+      try {
+        localStorage.setItem("desert-turf", JSON.stringify(book));
+      } catch {
+      }
+    };
+    const owner = (i) => book[i]?.by || null;
     const claim = (i) => {
       if (jobs.id !== "godfather" || record || !(i >= 0 && i < turfCount())) return;
-      const data = jobs.save();
-      jobs.load({ ...data, turf: { ...data.turf, [i]: Date.now() } });
+      book[i] = { by: user?.name, at: Date.now() };
+      jobs.load({ ...jobs.save(), turf: { ...book } });
+      keepBook();
       say(`محله گرفته شد: ${placeName(mob.shops[i * 4].x, mob.shops[i * 4].z)}`);
       keepProgress();
     };
+    const syncBook = () => {
+      merge(jobs.save().turf);
+      if (jobs.id !== "godfather" || record) {
+        for (const i in book) if (book[i].by === user?.name) book[i] = { by: null, at: Date.now() };
+      } else jobs.load({ ...jobs.save(), turf: { ...book } });
+      keepBook();
+    };
+    let war = null, side = null, sec = 0, cool = 0, hurt = 0, fired = false, seenAt = 0;
+    const sides = new Map(), wounds = {};
+    document.body.insertAdjacentHTML("beforeend", '<div id="warBar" style="display:none;position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:30;background:#000b;color:#fff;padding:8px 12px;border-radius:10px;text-align:center;direction:rtl;width:min(92vw,420px)"><div id="warText"></div><button id="warA"></button> <button id="warD"></button> <button id="warFire">🔫 شلیک (G)</button> <button id="warMore">نیرو +۲ (۱ میلیون)</button></div>');
+    const ui = (id) => document.getElementById(id);
+    const soldiers = Array.from({ length: 16 }, (_, n) => {
+      const g = spawnNPC(n * 5 + 2), tag = nameTag(n < 8 ? "سرباز مهاجم" : "سرباز مدافع");
+      tag.position.set(0, 2.3, 0);
+      g.add(tag);
+      g.visible = false;
+      scene.add(g);
+      return g;
+    });
+    const zone = () => mob.shops[war.idx * 4];
+    const mySide = () => !war || record ? null : jobs.id === "godfather" ? user?.name === war.a ? "a" : user?.name === war.d ? "d" : null : jobs.id === "mafia" ? side : null;
+    const host = () => war && war.a === user?.name;
+    const pay = () => {
+      const data = jobs.save();
+      if (data.pot < 1e6) {
+        say("خزانه کافی نیست (۱ میلیون لازم است)");
+        return false;
+      }
+      jobs.load({ ...data, pot: data.pot - 1e6 });
+      return true;
+    };
+    const apply = (m) => {
+      if (m.k === "warhold") war[m.side === "a" ? "sa" : "sd"] += 2;
+      if (m.k === "warkill") war[m.side === "a" ? "na" : "nd"] = Math.max(0, war[m.side === "a" ? "na" : "nd"] - 1);
+      if (m.k === "warbuy") war.nd = Math.min(8, war.nd + 2);
+    };
+    const tell = (m) => host() ? apply(m) : send(m);
+    const declare = (i) => {
+      if (war) return say("الان یک جنگ در جریان است");
+      if (!pay()) return;
+      war = { a: user?.name, d: owner(i), idx: i, left: 180, sa: 0, sd: 0, na: 4, nd: 4 };
+      send({ k: "war", war });
+      say(`جنگ با ${war.d} شروع شد! به محله برو`);
+      close();
+    };
+    const finish = () => {
+      const winner = war.sa > war.sd ? war.a : war.d;
+      say(`جنگ تمام شد؛ برنده: ${winner}`);
+      if (host() && winner === war.a) claim(war.idx);
+      war = side = null;
+      fired = false;
+      sides.clear();
+      ui("warBar").style.display = "none";
+      for (const g of soldiers) g.visible = false;
+    };
+    const warReceive = (m) => {
+      if (m.k === "war") {
+        if (!m.war || host() || war && m.from !== war.a || m.war.a !== m.from || !(m.war.idx >= 0 && m.war.idx < turfCount())) return true;
+        if (!war && m.war.left > 0) say(`جنگ! ${m.war.a} به محله‌ی ${m.war.d} حمله کرده`);
+        const had = war;
+        war = m.war;
+        seenAt = Date.now();
+        if (war.left <= 0) {
+          if (had) finish();
+          else war = null;
+        }
+        return true;
+      }
+      if (!["warhold", "warkill", "warbuy", "warhit"].includes(m.k)) return false;
+      if (!war) return true;
+      if (m.k === "warhold") sides.set(m.from, m.side);
+      if (host()) apply(m);
+      if (m.k === "warhit" && m.to === user?.name && mySide() && m.side !== mySide() && !(P.dead > 0 || P.cell > 0)) wound(25);
+      return true;
+    };
+    const wound = (n) => {
+      P.hp = Math.max(0, P.hp - n);
+      saveHp();
+      if (P.hp > 0) say(`تیر خوردی! جان: ${Math.ceil(P.hp).toLocaleString("fa")}`);
+      else faint("در جنگ مافیا زخمی شدی");
+    };
+    const fire = () => {
+      const me = mySide();
+      if (!me || cool > 0 || P.car || P.dead > 0 || P.cell > 0) return;
+      cool = 0.7;
+      const range = (x, z) => Math.hypot(x - P.x, z - P.z);
+      let best = null, bd = 22;
+      for (const o of players()) {
+        const d = range(o.target[0], o.target[2]);
+        if (sides.has(o.name) && sides.get(o.name) !== me && d < bd) {
+          bd = d;
+          best = { name: o.name, x: o.target[0], z: o.target[2] };
+        }
+      }
+      if (!best) soldiers.forEach((g, n) => {
+        const d = range(g.position.x, g.position.z);
+        if (g.visible && (n < 8 ? "a" : "d") !== me && d < bd) {
+          bd = d;
+          best = { n, x: g.position.x, z: g.position.z };
+        }
+      });
+      if (!best) return say("دشمنی در تیررس نیست");
+      const line = new THREE5.Line(new THREE5.BufferGeometry().setFromPoints([new THREE5.Vector3(P.x, P.y + 1.3, P.z), new THREE5.Vector3(best.x, 1.2, best.z)]), new THREE5.LineBasicMaterial({ color: 16769088 }));
+      scene.add(line);
+      setTimeout(() => {
+        scene.remove(line);
+        line.geometry.dispose();
+      }, 90);
+      if (!fired) police.crime("war", P);
+      fired = true;
+      if (best.name) send({ k: "warhit", to: best.name, side: me });
+      else if ((wounds[best.n] = (wounds[best.n] || 0) + 1) >= 2) {
+        wounds[best.n] = 0;
+        tell({ k: "warkill", side: best.n < 8 ? "a" : "d" });
+      }
+    };
+    const warTick = (dt) => {
+      cool -= dt;
+      if (!war) return;
+      if (!host() && Date.now() - seenAt > 8e3) {
+        war.sa = war.sd = 0;
+        return finish();
+      }
+      const me = mySide(), q = zone(), inside = Math.hypot(P.x - q.x, P.z - q.z) < 30 && !P.car && !(P.dead > 0 || P.cell > 0);
+      if ((sec += dt) >= 1) {
+        sec -= 1;
+        if (me && inside) tell({ k: "warhold", side: me });
+        if (host()) {
+          war.left--;
+          war.sa += war.na * 0.2;
+          war.sd += war.nd * 0.2;
+          send({ k: "war", war });
+          if (war.left <= 0) return finish();
+        }
+      }
+      soldiers.forEach((g, n) => {
+        const a = n < 8, k = n % 8, t = Date.now() / 900 + n;
+        g.visible = k < (a ? war.na : war.nd);
+        g.position.set(q.x + (a ? -11 : 11) + Math.sin(t) * 1.5, 0, q.z - 7 + k * 2.2);
+        g.rotation.y = a ? Math.PI / 2 : -Math.PI / 2;
+      });
+      if (me && inside && (hurt += dt) > 2.5) {
+        hurt = 0;
+        if (me === "a" ? war.nd : war.na) wound(4);
+        if (!war) return;
+      }
+      ui("warBar").style.display = "block";
+      ui("warText").textContent = `⚔ ${war.a} (${Math.floor(war.sa)}) در برابر ${war.d} (${Math.floor(war.sd)}) — ${placeName(q.x, q.z)} — ${war.left} ثانیه`;
+      const pick = jobs.id === "mafia" && !record;
+      ui("warA").style.display = ui("warD").style.display = pick ? "inline-block" : "none";
+      ui("warA").textContent = (side === "a" ? "✓ " : "") + `کنار ${war.a}`;
+      ui("warD").textContent = (side === "d" ? "✓ " : "") + `کنار ${war.d}`;
+      ui("warFire").style.display = me ? "inline-block" : "none";
+      ui("warMore").style.display = me && jobs.id === "godfather" ? "inline-block" : "none";
+    };
+    ui("warA").onclick = () => side = "a";
+    ui("warD").onclick = () => side = "d";
+    ui("warFire").onclick = fire;
+    ui("warMore").onclick = () => {
+      if (!pay()) return;
+      if (host()) war.na = Math.min(8, war.na + 2);
+      else send({ k: "warbuy" });
+    };
+    addEventListener("keydown", (e) => e.code === "KeyG" && fire());
     const sendGoons = (i) => {
       const data = jobs.save();
       if (data.pot < RAID_COST) return say(`برای فرستادن نوچه‌ها ${toman(RAID_COST)} در خزانه لازم است`);
       jobs.load({ ...data, pot: data.pot - RAID_COST });
+      if (war?.idx === i) return say("سر این محله جنگ است");
       say("نوچه‌ها رفتند؛ یک دقیقه‌ی دیگر محله مال توست");
       mob.raid(mob.shops[i * 4], 60);
       setTimeout(() => claim(i), 6e4);
@@ -5204,12 +5509,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         const q = mob.shops[i * 4];
         return [`${placeName(q.x, q.z)} — ${owner(i) || "آزاد"}`, () => give("hood", q.x, q.z, `گرفتن ${placeName(q.x, q.z)}`, i)];
       }))],
+      ["اعلان جنگ به یک گادفادر (۱ میلیون)", () => menu("سر کدام محله؟", Array.from({ length: turfCount() }, (_, i) => i).filter((i) => owner(i) && owner(i) !== user?.name).map((i) => [`${placeName(mob.shops[i * 4].x, mob.shops[i * 4].z)} — ${owner(i)}`, () => declare(i)]))],
       ["فرستادن نوچه‌ها برای محله (۲ میلیون)", () => menu("کدام محله؟", Array.from({ length: turfCount() }, (_, i) => [`${placeName(mob.shops[i * 4].x, mob.shops[i * 4].z)} — ${owner(i) || "آزاد"}`, () => sendGoons(i)]))]
     ]);
     setInterval(() => {
       if (!user || !progress.ready) return;
       if (beat++ % 5 === 0) {
-        send({ k: "gang", job: jobs.id, turf: jobs.id === "godfather" && !record ? jobs.save().turf : void 0 });
+        syncBook();
+        send({ k: "gang", job: jobs.id, book });
         mob.flags((i) => owner(i));
       }
       const inside = P.y > 200;
@@ -5237,17 +5544,16 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         return true;
       },
       crime: (kind) => kind,
+      war: () => war,
       busy: () => !!order,
       // هر دقیقه: محله‌ی خودت ۸۰ هزار، محله‌ی آزاد ۸ هزار، محله‌ی رقیب هیچ
       income() {
-        let n = 0;
-        for (let i = 0; i < turfCount(); i++) {
-          const o = owner(i);
-          n += o === user?.name ? 8e4 : o ? 0 : 8e3;
-        }
+        let n = mob.take(user?.name);
+        for (let i = 0; i < turfCount(); i++) if (!owner(i)) n += 8e3;
         return n;
       },
       tick(dt) {
+        warTick(dt);
         const crew = ["mafia", "godfather"].includes(jobs.id) && !record;
         if (crew && police.state.stars && !police.state.pinned && Math.hypot(P.x - HIDEOUT.x, P.z - HIDEOUT.z) < 14) {
           if ((hidden += dt) > 5) {
@@ -5293,8 +5599,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         keepProgress();
       },
       receive(m) {
+        if (warReceive(m)) return true;
         if (m.k === "gang") {
-          seen.set(m.from, { job: m.job, turf: m.turf, at: Date.now() });
+          seen.set(m.from, { job: m.job, at: Date.now() });
+          merge(m.book);
           return true;
         }
         if (m.k === "alarm") {
@@ -6005,7 +6313,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     P.safe = 3;
     saveHp();
     food.feed(30);
-    const h = nearestOf(HOSPITALS, P);
+    const h = nearestOf([...HOSPITALS, ...W4.clinics], P);
     P.x = h.x;
     P.z = h.z;
     P.y = groundH(P.x, P.z);
@@ -6019,7 +6327,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   function updateHealth(dt) {
     P.safe -= dt;
     if (P.dead > 0) return;
-    if (!P.car && P.hp < 100 && HOSPITALS.some((h) => Math.hypot(P.x - h.x, P.z - h.z) < 6)) {
+    if (!P.car && P.hp < 100 && [...HOSPITALS, ...W4.clinics].some((h) => Math.hypot(P.x - h.x, P.z - h.z) < 6)) {
       P.hp = Math.min(100, P.hp + 25 * dt);
       saveHp();
     }
@@ -6569,6 +6877,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       ["بنگاه", SHOP],
       ["شهر سوم", { x: 752, z: -2016 }],
       ["شهر چهارم", { x: -1600, z: -750 }],
+      ...W4.stops.map((c) => ["ایستگاه و درمانگاه", c]),
+      ...W4.food.map((f) => [f.kind === "market" ? "هایپرمارکت" : "رستوران", f]),
+      ...(W4.plots.pump ? [["پمپ بنزین", W4.plots.pump]] : []),
       ...[["بانک", BANKS], ["بیمارستان", HOSPITALS], ["کلانتری", STATIONS]].flatMap(([t, l]) => l.slice(1).map((q2) => [t, q2])),
       ["انبار", { x: 1140, z: 105 }],
       ["کارخانه", { x: 1140, z: 280 }],
