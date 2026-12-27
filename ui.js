@@ -50,6 +50,7 @@ button{font:inherit;color:#fff;background:#c0662b;border:0;border-radius:8px;pad
 #fuel{display:block;height:100%;width:100%;background:#ffb020}
 #dead{display:none;position:fixed;inset:0;z-index:15;background:#5a0000cc;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:2}
 @media (max-height:480px){#stats{font-size:12px;line-height:1.5;padding:4px 10px}#stars{font-size:15px}}
+@media (pointer:coarse),(max-width:700px){#stats{top:4px;right:4px;width:118px;font-size:9.5px;line-height:1.35;padding:3px 7px;background:#0007;border-radius:7px;pointer-events:none}#stats #stars{font-size:11px}#stats #hpbar,#stats #fuelbar,#stats #energy,#stats #energyRow span{height:4px!important}}
 </style>`);
 document.body.insertAdjacentHTML("afterbegin", `
 <canvas id="map" width="160" height="160"></canvas><div id="speed"></div><div id="carName"></div>
