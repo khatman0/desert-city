@@ -2028,7 +2028,8 @@
     ["pickup", 21e8, 2060210],
     ["samand", 325e7, 10134445],
     ["suv", 8e9, 2237739],
-    ["sport", 25e9, 16738816]
+    ["sport", 25e9, 16738816],
+    ["porsche", 4e10, 15921906]
   ];
   var FIRST_ID = 1e5;
   var fa = (n) => n.toLocaleString("fa");
@@ -2057,7 +2058,7 @@
   function createShop({ specs, scene: scene2, parked: parked2, sync: sync2, makeCar: makeCar2, settle: settle2, solid: solid2, dealer: dealer2, nameTag: nameTag2, player, money, house: house2, ready, pay, say: say2, save, blocked }) {
     const owned = /* @__PURE__ */ new Map();
     const idOf = (i) => FIRST_ID + house2() * 10 + i;
-    [[5, -9, -3], [4, 9, -3], [3, -9, 5], [1, 9, 5]].forEach(([i, u, z]) => {
+    [[5, -9, -3], [4, 9, -3], [3, -9, 5], [1, 9, 5], [6, 0, 6]].forEach(([i, u, z]) => {
       const [kind, , color] = FOR_SALE[i], c = makeCar2(color, SHOP.x + u, SHOP.z + z, u < 0 ? 1.2 : -1.2, kind);
       solid2(c.g.position.x, c.g.position.z, 4.2, 2.8, 1.6);
     });
@@ -2113,7 +2114,7 @@
       if (!ready()) return draw("پیشرفتت هنوز خوانده نشده؛ کمی صبر کن");
       if (owned.has(kind) || money() < price) return;
       pay(price);
-      spawn(i, SHOP.x - 12.5 + i * 5, SHOP.z + 16, 0);
+      spawn(i, SHOP.x - 13.5 + i * 4.5, SHOP.z + 16, 0);
       save();
       draw(`مبارک است! ${specs[kind].name} جلوی بنگاه منتظر توست`);
     }
@@ -2167,7 +2168,7 @@
       load(list) {
         if (!Array.isArray(list)) return;
         for (const e of list) if (Array.isArray(e) && FOR_SALE[e[0]] && e.every(Number.isFinite)) {
-          if (blocked(e[1], e[2])) spawn(e[0], SHOP.x - 12.5 + e[0] * 5, SHOP.z + 16, 0, e[4]);
+          if (blocked(e[1], e[2])) spawn(e[0], SHOP.x - 13.5 + e[0] * 4.5, SHOP.z + 16, 0, e[4]);
           else spawn(...e);
         }
       }
@@ -2201,7 +2202,7 @@
     ["چلوکباب سلطانی", 85, 16e5]
   ];
   var OLD = [["مرغ و برنج", 9], ["چلوکباب", 10], ["ساندویچ", 7.5]];
-  var EVERY = 20;
+  var EVERY = 60;
   var LOSS = 4;
   var fa2 = (n) => n.toLocaleString("fa", { maximumFractionDigits: 1 });
   function buildFood(api2, p, nameTag2, scene2) {
@@ -3551,11 +3552,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       for (let n = e; n; n = from.get(n)) path2.unshift(n);
       path2.unshift(player());
     }
-    document.body.insertAdjacentHTML("beforeend", '<div id="big" style="display:none;position:fixed;inset:0;z-index:13;background:#1b211f;text-align:center"><canvas id="bigC" style="max-width:100%;max-height:85%;touch-action:none;cursor:grab"></canvas><div>روی نقشه بزن تا مارک بگذاری <button id="bigIn">+ زوم</button> <button id="bigOut">− زوم</button> <button id="bigClear">حذف مارک</button> <button id="bigClose">بستن</button></div></div>');
+    document.body.insertAdjacentHTML("beforeend", '<div id="big" style="display:none;position:fixed;inset:0;z-index:13;background:#1b211f;direction:ltr"><canvas id="bigC" style="position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;cursor:grab"></canvas><div dir="rtl" style="position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none"><span style="background:#000a;border-radius:8px;padding:4px 8px">روی نقشه بزن تا مارک بگذاری</span> <span style="pointer-events:auto"><button id="bigIn">+ زوم</button> <button id="bigOut">− زوم</button> <button id="bigClear">حذف مارک</button> <button id="bigClose">بستن</button></span></div></div>');
     const el = (i) => document.getElementById(i), cv2 = el("bigC"), g = cv2.getContext("2d");
-    const x0 = -2250, z0 = CITY_C.z0 - 40, W = cities[1].x1 + 40 - x0, H3 = 900 - z0, S = 2200 / W;
-    cv2.width = 2200;
-    cv2.height = H3 * S;
+    const x0 = -2250, z0 = CITY_C.z0 - 40, x1 = 1220, z1 = 940;
+    // مرکز دید (vx, vz) و مقیاس k: پیکسل صفحه برای هر متر
+    let vx = 0, vz = 0, k = 0;
+    const fit = () => Math.min(innerWidth / (x1 - x0), innerHeight / (z1 - z0));
+    const fill = () => Math.max(innerWidth / (x1 - x0), innerHeight / (z1 - z0));
+    const clampView = () => {
+      k = Math.max(fit(), Math.min(fill() * 8, k));
+      const keep = (v, a, b, size) => size >= b - a ? (a + b) / 2 : Math.max(a + size / 2, Math.min(b - size / 2, v));
+      vx = keep(vx, x0, x1, innerWidth / k);
+      vz = keep(vz, z0, z1, innerHeight / k);
+    };
     const line = (pts, color, w) => {
       g.strokeStyle = color;
       g.lineWidth = w;
@@ -3577,12 +3586,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       ctx.fill();
     };
     function draw() {
+      const dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+      if (cv2.width !== w || cv2.height !== h) {
+        cv2.width = w;
+        cv2.height = h;
+      }
+      clampView();
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, cv2.width, cv2.height);
-      const K = S * zk, f = 1 / Math.sqrt(zk);
-      g.setTransform(K, 0, 0, K, -vx * K, -vz * K);
+      g.clearRect(0, 0, w, h);
+      g.setTransform(k * dpr, 0, 0, k * dpr, w / 2 - vx * k * dpr, h / 2 - vz * k * dpr);
+      // اندازه‌ی نوشته‌ها روی صفحه ثابت می‌ماند
+      const f = 13 / (44 * k);
       const river = [];
-      for (let z = z0; z <= z0 + H3; z += 20) river.push({ x: riverX2(z), z });
+      for (let z = z0; z <= z1; z += 20) river.push({ x: riverX2(z), z });
       line(river, "#3aa0d0", 68);
       for (const n of nodes) for (const m of n.next) line([n, m], "#888", 14);
       for (const n of nodes) for (const m of n.next) if (n.z < -290) line([n, m], "#888", 14);
@@ -3610,7 +3626,11 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
     const show = (v) => {
       el("big").style.display = v ? "block" : "none";
-      if (v) draw();
+      if (!v) return;
+      // با باز شدن، کل صفحه پر و روی خودت وسط می‌شود
+      k = fill();
+      ({ x: vx, z: vz } = player());
+      draw();
     };
     const set = (p) => {
       goal = p;
@@ -3623,29 +3643,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     mini.style.pointerEvents = "auto";
     mini.style.cursor = "pointer";
     mini.onclick = () => show(true);
-    let zk = 1, vx = x0, vz = z0, moved = 0, last = null;
+    let moved = 0, last = null;
     const fingers = new Map();
-    const clampView = () => {
-      vx = Math.max(x0, Math.min(x0 + W - W / zk, vx));
-      vz = Math.max(z0, Math.min(z0 + H3 - H3 / zk, vz));
-    };
-    const at = (cx, cy) => {
-      const r = cv2.getBoundingClientRect(), fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
-      return { fx, fy, x: vx + fx * W / zk, z: vz + fy * H3 / zk };
-    };
+    const at = (cx, cy) => ({ x: vx + (cx - innerWidth / 2) / k, z: vz + (cy - innerHeight / 2) / k });
     const zoom = (factor, cx, cy) => {
       const q = at(cx, cy);
-      zk = Math.max(1, Math.min(8, zk * factor));
-      vx = q.x - q.fx * W / zk;
-      vz = q.z - q.fy * H3 / zk;
-      clampView();
+      k = Math.max(fit(), Math.min(fill() * 8, k * factor));
+      vx = q.x - (cx - innerWidth / 2) / k;
+      vz = q.z - (cy - innerHeight / 2) / k;
       draw();
     };
     const pan = (dx, dy) => {
-      const r = cv2.getBoundingClientRect();
-      vx -= dx / r.width * W / zk;
-      vz -= dy / r.height * H3 / zk;
-      clampView();
+      vx -= dx / k;
+      vz -= dy / k;
       draw();
     };
     const gesture2 = () => {
@@ -3681,10 +3691,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       e.preventDefault();
       zoom(Math.exp(-e.deltaY * 15e-4), e.clientX, e.clientY);
     };
-    const middle = (factor) => {
-      const r = cv2.getBoundingClientRect();
-      zoom(factor, r.left + r.width / 2, r.top + r.height / 2);
-    };
+    const middle = (factor) => zoom(factor, innerWidth / 2, innerHeight / 2);
     el("bigIn").onclick = () => middle(1.5);
     el("bigOut").onclick = () => middle(1 / 1.5);
     el("bigClear").onclick = () => set(null);
@@ -4040,6 +4047,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
           if (!grid.has(k)) grid.set(k, []);
           grid.get(k).push(s);
         }
+      return s;
     };
     const dist = (x, z) => {
       let d = 999;
@@ -4065,7 +4073,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       if (joins || rand() < 0.3) seg(P4[a], P4[b], rand() < 0.15 ? 9 : 6);
     });
     const paths = [];
-    const winding = (c) => {
+    const winding = (c, main = false) => {
       const path = [c[0]];
       paths.push(path);
       let prev = c[0], run = 0, side = 1;
@@ -4075,9 +4083,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         for (let n = 1; n <= steps; n++) {
           const t = n / steps, f = (u) => 0.5 * (2 * p1[u] + (p2[u] - p0[u]) * t + (2 * p0[u] - 5 * p1[u] + 4 * p2[u] - p3[u]) * t * t + (3 * p1[u] - p0[u] - 3 * p2[u] + p3[u]) * t * t * t);
           const q = { x: f("x"), z: f("z") }, dx = q.x - prev.x, dz = q.z - prev.z, len = Math.hypot(dx, dz);
-          seg(prev, q, 6);
+          seg(prev, q, main ? 8 : 6).main = main;
           run += len;
-          if (run > 110 && q.x < -560) {
+          if (!main && run > 110 && q.x < -560) {
             run = 0;
             side = -side;
             boulders.push({ x: q.x - dz / len * 4 * side, z: q.z + dx / len * 4 * side });
@@ -4089,7 +4097,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     };
     const pts = (a) => a.map(([x, z]) => ({ x, z }));
     winding([...pts([[-480, 288], [-640, 290], [-720, 850], [-950, 830], [-1000, 60], [-1250, 40], [-1300, 800], [-1600, 780]]), P4[4 * N + N - 1]]);
-    winding([...pts([[464, -2016], [420, -2016], [360, -2016], [300, -2016], [200, -2020], [120, -1500], [-150, -1520], [-220, -2100], [-500, -2080], [-560, -1450], [-850, -1430], [-900, -1900], [-1300, -1880]]), P4[6 * N]]);
+    winding([...pts([[464, -2016], [420, -2016], [360, -2016], [300, -2016], [100, -2012], [-180, -1950], [-480, -1820], [-780, -1650], [-1060, -1510], [-1260, -1400]]), P4[6 * N]], true);
     const stops = [];
     const addStop = (path, ok = () => true, part = 0.5) => {
       const along = [0];
@@ -4114,10 +4122,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       }
     };
     for (const path of paths) for (const part of [1 / 3, 2 / 3]) addStop(path, (x) => x < 250 || x > 500, part);
-    const addPlot = (hw, hd) => {
+    const addPlot = (hw, hd, ax, az) => {
       const spots = [];
       for (let x = -2150 + hw; x <= -1050 - hw; x += 8) for (let z = -1300 + hd; z <= -200 - hd; z += 8) spots.push({ x, z });
-      spots.sort((a, b) => Math.hypot(a.x + 1600, a.z + 750) - Math.hypot(b.x + 1600, b.z + 750));
+      spots.sort((a, b) => Math.hypot(a.x - ax, a.z - az) - Math.hypot(b.x - ax, b.z - az));
       const c = spots.find((q) => {
         for (let u = 0; u <= 8; u++) for (let w = 0; w <= 8; w++) if (dist(q.x - hw + u * hw / 4, q.z - hd + w * hd / 4) < 2) return false;
         return true;
@@ -4136,7 +4144,17 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       seg(c, { x: c.x + hw - hd / 2, z: c.z }, hd);
       return c;
     };
-    const plots = { hospital: addPlot(32, 28), police: addPlot(40, 30), pump: addPlot(34, 28), market: addPlot(27, 19), restaurant: addPlot(27, 19), bank: addPlot(23, 20) };
+    // از هر خدمت دو تا، پخش در کل شهر (۳ ستون × ۴ ردیف؛ دو تای هم‌نوع دور از هم)
+    const SIZES = { hospital: [32, 28], police: [40, 30], pump: [34, 28], market: [27, 19], restaurant: [27, 19], bank: [23, 20] };
+    const plots = [
+      ["hospital", "police", "pump"],
+      ["market", "restaurant", "bank"],
+      ["restaurant", "hospital", "market"],
+      ["bank", "pump", "police"]
+    ].flatMap((row, r) => row.map((kind, c) => {
+      const q = addPlot(...SIZES[kind], -2030 + c * 430, -1210 + r * 320);
+      return q && { kind, ...q };
+    })).filter(Boolean);
     return { plots, food: [], segs, dist, boulders, rand, stops, addStop, clinics: [], rect: { x0: -2210, x1: -990, z0: -1360, z1: -140 }, bridge: (x, z) => Math.abs(z + 2016) < 8 && x > 336 && x < 444 };
   })();
   W4.addStop(HIGHWAY, (x, z) => x > 500 && Math.abs(x - hwX(z)) > 12);
@@ -4161,8 +4179,9 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2;
     const dunes = 7 + 5 * Math.sin(x * 0.028 + Math.sin(z * 0.017) * 2) + 4 * Math.sin(z * 0.041 + x * 0.013);
     const peaks = 45 + 30 * Math.sin(x * 0.019) * Math.cos(z * 0.023) + 18 * Math.sin((x + z) * 0.037);
-    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(860, 1080, Math.hypot(x - 280, z)) * smooth(0, 80, outside(x, z));
-    const wet = 1 - smooth(RIVER_HALF - 4, RIVER_HALF + 12, Math.abs(x - riverX(z)));
+    const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(860, 1080, Math.hypot(x - 280, z)) * smooth(0, 80, outside(x, z) - 15);
+    const dry = x > CITY_C.x0 - 16 && z > CITY_C.z0 - 16 && z < CITY_C.z1 + 16;
+    const wet = dry ? 0 : 1 - smooth(RIVER_HALF - 4, RIVER_HALF + 12, Math.abs(x - riverX(z)));
     H2[j * (SEG + 1) + i] = h + (-7 - h) * wet;
   }
   function groundH(x, z) {
@@ -4550,22 +4569,27 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     // پارکینگ کلانتری
     yard(SHOP.x, SHOP.j * BLOCK + 8, 16, 77)
     // بنگاه ماشین
+    ,
+    yard(CITY_C.ox - 2.5 * BLOCK, -20 * BLOCK + 8, 15, 29),
+    // پمپ بنزین شهر سوم
+    yard(CITY_C.ox + 1.5 * BLOCK, -20 * BLOCK + 8, 13, 40)
+    // پارکینگ کلانتری شهر سوم
   ];
   var inYard = (x, z) => YARDS.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
   function offRoad(x, z) {
-    const c = CITIES.find((c2) => x > c2.x0 && x < c2.x1 && z > c2.z0 && z < c2.z1);
+    const c = [...CITIES, CITY_C].find((c2) => x > c2.x0 && x < c2.x1 && z > c2.z0 && z < c2.z1);
     if (!c && (x < -530 || x < 462 && z < -1300)) return Math.max(0, W4.dist(x, z) + 0.9);
     if (!c || inYard(x, z)) return 0;
     const gap = (v) => Math.abs(v - Math.round(v / BLOCK) * BLOCK);
     return Math.min(gap(x - c.ox), gap(z)) - (ROAD / 2 - 0.9);
   }
   function kerbPoint(x, z) {
-    const c = CITIES.find((c2) => x > c2.x0 && x < c2.x1 && z > c2.z0 && z < c2.z1);
+    const c = [...CITIES, CITY_C].find((c2) => x > c2.x0 && x < c2.x1 && z > c2.z0 && z < c2.z1);
     if (!c) return { x, z };
     const lx = c.ox + Math.round((x - c.ox) / BLOCK) * BLOCK, lz = Math.round(z / BLOCK) * BLOCK;
     return Math.abs(x - lx) < Math.abs(z - lz) ? { x: lx + Math.sign(x - lx) * 6, z } : { x, z: lz + Math.sign(z - lz) * 6 };
   }
-  for (const c of CITIES) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
+  for (const c of [...CITIES, CITY_C]) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
     const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2;
     for (let k = 0; k < half * 2 / 3; k++) for (const s of [-1, 1]) {
       const u = -half + 1.5 + k * 3, color = k % 2 ? 15856108 : 3487805;
@@ -4645,6 +4669,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       W4.segs.forEach(({ a, b, half }, k) => {
         const len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
         add(new THREE5.BoxGeometry(half * 2, 0.1, len + half).rotateY(yaw), 4539981, x, 0.01 + k % 5 * 3e-3, z);
+        if (W4.segs[k].main && !W4.bridge(x, z)) add(new THREE5.BoxGeometry(0.3, 0.02, len * 0.55).rotateY(yaw), 15918768, x, 0.085, z);
       });
       for (const { x, z } of W4.boulders) {
         add(new THREE5.DodecahedronGeometry(1.9), 9070160, x, 1, z);
@@ -4694,31 +4719,30 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         tag.position.set(x, y, z);
         scene.add(tag);
       };
-      const { hospital: h, police: pd, pump, market, restaurant, bank: bk } = W4.plots;
-      if (h) {
-        big(h.x, h.z, 2, () => hospital(h.x, h.z));
-        HOSPITALS.push({ x: h.x, z: h.z - 13 });
-        label("بیمارستان مرکزی", h.x, 24, h.z);
-      }
-      if (pd) {
-        const x = pd.x - 10, z = pd.z + 2;
-        big(x, z, 1.6, () => station(x, z));
-        STATIONS.push({ x, z: z - 24, cell: { x: x + 30.4, z: z + 9.6 } });
-        label("کلانتری مرکزی", x, 18, z + 12);
-      }
-      if (pump) {
-        big(pump.x, pump.z, 2, () => petrolStation(pump.x, pump.z - 12, 15328474, 13912123));
-        label("پمپ بنزین بزرگ", pump.x, 15, pump.z);
-      }
-      for (const [c, kind] of [[market, "market"], [restaurant, "restaurant"]]) if (c) {
-        big(c.x, c.z, 1.7, (api) => buildFood(api, { x: c.x, z: c.z, kind }, nameTag, scene));
-        W4.food.push({ x: c.x, z: c.z, kind });
-        label(kind === "market" ? "هایپرمارکت" : "رستوران بزرگ", c.x, 11, c.z);
-      }
-      if (bk) {
-        const at = { x: bk.x, z: bk.z };
-        big(at.x, at.z, 1.5, (api) => buildBank(api, nameTag, scene, at));
-        BANKS.push(at);
+      for (const c of W4.plots) {
+        if (c.kind === "hospital") {
+          big(c.x, c.z, 2, () => hospital(c.x, c.z));
+          HOSPITALS.push({ x: c.x, z: c.z - 13 });
+          label("بیمارستان", c.x, 24, c.z);
+        } else if (c.kind === "police") {
+          const x = c.x - 10, z = c.z + 2;
+          big(x, z, 1.6, () => station(x, z));
+          STATIONS.push({ x, z: z - 24, cell: { x: x + 30.4, z: z + 9.6 } });
+          label("کلانتری", x, 18, z + 12);
+        } else if (c.kind === "pump") {
+          const n = pumps.length;
+          big(c.x, c.z, 2, () => petrolStation(c.x, c.z - 12, 15328474, 13912123));
+          pumps[n] = { x: c.x, z: c.z - 4 };
+          label("پمپ بنزین بزرگ", c.x, 15, c.z);
+        } else if (c.kind === "bank") {
+          const at = { x: c.x, z: c.z };
+          big(at.x, at.z, 1.5, (api) => buildBank(api, nameTag, scene, at));
+          BANKS.push(at);
+        } else {
+          big(c.x, c.z, 1.7, (api) => buildFood(api, { x: c.x, z: c.z, kind: c.kind }, nameTag, scene));
+          W4.food.push({ x: c.x, z: c.z, kind: c.kind });
+          label(c.kind === "market" ? "هایپرمارکت" : "رستوران بزرگ", c.x, 11, c.z);
+        }
       }
       const R = W4.rect, colors = [13215339, 12159320, 14272170, 11045996, 13086620];
       for (let n = 0, made = 0; n < 4000 && made < 420; n++) {
@@ -4734,8 +4758,17 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const C = CITY_C;
     for (let i = C.i0; i <= C.i1; i++) road(C.ox + i * BLOCK, C.z0 - ROAD / 2, C.ox + i * BLOCK, C.z1 + ROAD / 2);
     for (let j = C.j0; j <= C.j1; j++) road(C.x0 - ROAD / 2, j * BLOCK, C.x1 + ROAD / 2, j * BLOCK);
+    for (let s = C.z0; s < C.z1; s += 7) if (Math.abs((s + 1.5 - Math.floor((s + 1.5) / BLOCK) * BLOCK) - BLOCK / 2) < BLOCK / 2 - ROAD / 2 - 2) for (let i = C.i0; i <= C.i1; i++) box2(0.3, 0.02, 3, 15918768, C.ox + i * BLOCK, 0.065, s);
+    for (let s = C.x0; s < C.x1; s += 7) if (Math.abs((s + 1.5 - C.ox - Math.floor((s + 1.5 - C.ox) / BLOCK) * BLOCK) - BLOCK / 2) < BLOCK / 2 - ROAD / 2 - 2) for (let j = C.j0; j <= C.j1; j++) box2(3, 0.02, 0.3, 15918768, s, 0.07, j * BLOCK);
     for (let i = C.i0; i < C.i1; i++) for (let j = C.j0; j < C.j1; j++) {
       const cx = C.ox + (i + 0.5) * BLOCK, cz = (j + 0.5) * BLOCK, key = i + "," + j;
+      {
+        const half = BLOCK / 2 - ROAD / 2;
+        for (const q of [-1, 1]) {
+          box2(half * 2, 0.09, PAVE, 13087385, cx, 0.01, cz + q * (half - PAVE / 2));
+          box2(PAVE, 0.09, (half - PAVE) * 2, 13087385, cx + q * (half - PAVE / 2), 0.01, cz);
+        }
+      }
       box2(BLOCK - ROAD, 0.04, BLOCK - ROAD, 12172480, cx, 0.02, cz);
       if (key === "-1,-20" || key === "0,-20") buildFood(api, FOOD_PLACES.find((p) => p.city === "third" && Math.abs(p.x - cx) < 1), nameTag, scene);
       else if (key === "-2,-20") hospital(cx, cz);
@@ -4845,7 +4878,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     sport: { seats: 2, name: "اسپرت", max: 31, boost: 41, acc: 19, cruise: 10 },
     police: { seats: 4, name: "پلیس", max: 28, boost: 33, acc: 14, cruise: 9 },
     taxi: { seats: 4, name: "تاکسی", max: 23, boost: 30, acc: 14, cruise: 8 },
-    r8: { seats: 2, name: "R8", max: 33, boost: 46, acc: 21, cruise: 10 }
+    r8: { seats: 2, name: "R8", max: 33, boost: 46, acc: 21, cruise: 10 },
+    porsche: { seats: 2, name: "پورشه ۹۱۱", max: 35, boost: 48, acc: 22, cruise: 10 }
   };
   var KINDS = ["samand", "peykan", "p206", "pickup", "suv", "samand", "sport", "p206", "peykan"];
   var carCount = 0;
@@ -5673,7 +5707,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
     for (let k = 1; k < HIGHWAY.length; k++) link(HIGHWAY[k - 1], HIGHWAY[k], 0, 2);
     const inCity4 = (q) => q.x > -2210 && q.x < -990 && q.z > -1360 && q.z < -140;
-    for (const { a, b, half } of W4.segs) if (half === 6 || half === 9 && inCity4(a) && inCity4(b)) link(a, b, inCity4(a) ? half + 1 : 0);
+    for (const { a, b, half, main } of W4.segs) if (main || half === 6 || half === 9 && inCity4(a) && inCity4(b)) link(a, b, inCity4(a) ? half + 1 : 0);
     const KIND = ["samand", "peykan", "p206", "pickup", "suv", "taxi", "sport"];
     const PAINT = [2976991, 15921906, 2238513, 11680328, 4165471, 14719789, 8085159, 9214629];
     const cars = Array.from({ length: 28 }, (_, n) => ({ g: makeCar(PAINT[n % 8], 0, 0, 0, KIND[n % 7]).g, car: true, speed: 7 + n % 5 }));
@@ -6383,8 +6417,18 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       const nx = Math.max(c.x0, Math.min(x, c.x1)), nz = Math.max(c.z0, Math.min(z, c.z1));
       if ((x - nx) ** 2 + (z - nz) ** 2 < r * r) return true;
     }
-    if (Math.abs(x - riverX(z)) < RIVER_HALF && !onBridge(x, z) && !W4.bridge(x, z)) return true;
+    const dry = x > CITY_C.x0 - 16 && z > CITY_C.z0 - 16 && z < CITY_C.z1 + 16;
+    if (!dry && Math.abs(x - riverX(z)) < RIVER_HALF && !onBridge(x, z) && !W4.bridge(x, z)) return true;
     return Math.abs(x) > LIMIT || Math.abs(z) > LIMIT;
+  }
+  // دو ماشین (نصف عرض ۰٫۹۵، نصف طول ۲٫۱) روی هم افتاده‌اند؟
+  function carsOverlap(ax, az, ayaw, bx, bz, byaw) {
+    const W = 0.95, L = 2.1, dx = bx - ax, dz = bz - az;
+    const axes = [ayaw, byaw].map((y) => [[Math.sin(y), Math.cos(y)], [Math.cos(y), -Math.sin(y)]]);
+    return axes.flat().every(([ux, uz]) => {
+      const reach = axes.reduce((sum, [f, r]) => sum + L * Math.abs(f[0] * ux + f[1] * uz) + W * Math.abs(r[0] * ux + r[1] * uz), 0);
+      return Math.abs(dx * ux + dz * uz) < reach;
+    });
   }
   function carBlocked(car, x, z, yaw) {
     const fx = Math.sin(yaw) * 1.1, fz = Math.cos(yaw) * 1.1;
@@ -6393,11 +6437,14 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       if (collide(px, pz, 1.05, groundH(px, pz) + 0.3)) return true;
       const off = offRoad(px, pz);
       if (off > 0 && off > offRoad(car.g.position.x + fx * s, car.g.position.z + fz * s) + 1e-6) return true;
-      for (const o of parked.concat(traffic, police.cars())) {
-        if (o === car) continue;
-        const d = Math.hypot(o.g.position.x - px, o.g.position.z - pz);
-        if (d < 2.2 && d < Math.hypot(o.g.position.x - car.g.position.x - fx * s, o.g.position.z - car.g.position.z - fz * s)) return true;
-      }
+    }
+    const at = car.g.position;
+    for (const o of parked.concat(traffic, police.cars())) {
+      if (o === car) continue;
+      const q = o.g.position;
+      if (!carsOverlap(x, z, yaw, q.x, q.z, o.g.rotation.y)) continue;
+      // اگر از قبل توی هم هستند، فقط نزدیک‌تر شدن ممنوع است تا بشود بیرون آمد
+      if (!carsOverlap(at.x, at.z, car.yaw, q.x, q.z, o.g.rotation.y) || Math.hypot(q.x - x, q.z - z) < Math.hypot(q.x - at.x, q.z - at.z)) return true;
     }
     return false;
   }
@@ -7021,7 +7068,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       ["شهر چهارم", { x: -1600, z: -750 }],
       ...W4.stops.map((c) => ["ایستگاه و درمانگاه", c]),
       ...W4.food.map((f) => [f.kind === "market" ? "هایپرمارکت" : "رستوران", f]),
-      ...(W4.plots.pump ? [["پمپ بنزین", W4.plots.pump]] : []),
+      ...W4.plots.filter((q) => q.kind === "pump").map((q) => ["پمپ بنزین", q]),
       ...[["بانک", BANKS], ["بیمارستان", HOSPITALS], ["کلانتری", STATIONS]].flatMap(([t, l]) => l.slice(1).map((q2) => [t, q2])),
       ["انبار", { x: 1140, z: 105 }],
       ["کارخانه", { x: 1140, z: 280 }],
