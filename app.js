@@ -936,7 +936,8 @@
         const x = p2.x + p2.dz * offset, z = p2.z - p2.dx * offset;
         for (const o of others) {
           if (o.car === car || stillOnly && !o.still || d.ghost > 0 && o.car) continue;
-          if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.car ? 4.4 : 2)) return { k, o };
+          if (from > 0 && (o.x - car.g.position.x) * p2.dx + (o.z - car.g.position.z) * p2.dz <= 0.5) continue;
+          if ((o.x - x) ** 2 + (o.z - z) ** 2 < (o.car ? 3 : 2)) return { k, o };
         }
         if (best) break;
       }
@@ -967,7 +968,7 @@
     if (d.v < 0.05) d.v = 0;
     if (d.v < 0.2 && !(d.to.lit && L[d.axis] !== "g")) {
       d.stuck = (d.stuck || 0) + dt;
-      if (d.stuck > 14) {
+      if (d.stuck > 4) {
         d.ghost = 3;
         d.stuck = 0;
       }
@@ -6275,7 +6276,8 @@ diffuseColor.rgb *= k; }`);
           let go = m.speed;
           if (m.car) {
             if (ahead(P.x, P.z) || traffic.some((c) => c.drive && ahead(c.g.position.x, c.g.position.z)) || cars.some((o) => o !== m && o.edge && Math.cos(o.yaw - m.yaw) > 0.5 && ahead(o.x, o.z))) go = 0;
-            if (P.car && Math.hypot(P.x - m.x, P.z - m.z) < 3.2) {
+            const along = (P.x - m.x) * fx + (P.z - m.z) * fz, lateral = Math.abs((P.x - m.x) * fz - (P.z - m.z) * fx);
+            if (P.car && along > -1 && along < 4.4 && lateral < 1.9) {
               go = 0;
               P.car.v *= 0.5;
             }
@@ -6957,7 +6959,7 @@ diffuseColor.rgb *= k; }`);
   }
   // دو ماشین (نصف عرض ۰٫۹۵، نصف طول ۲٫۱) روی هم افتاده‌اند؟
   function carsOverlap(ax, az, ayaw, bx, bz, byaw) {
-    const W = 0.95, L = 2.1, dx = bx - ax, dz = bz - az;
+    const W = 0.82, L = 2, dx = bx - ax, dz = bz - az;
     const axes = [ayaw, byaw].map((y) => [[Math.sin(y), Math.cos(y)], [Math.cos(y), -Math.sin(y)]]);
     return axes.flat().every(([ux, uz]) => {
       const reach = axes.reduce((sum, [f, r]) => sum + L * Math.abs(f[0] * ux + f[1] * uz) + W * Math.abs(r[0] * ux + r[1] * uz), 0);
@@ -7396,7 +7398,7 @@ diffuseColor.rgb *= k; }`);
       ty = J.y;
     }
     const driving = !!P.car && !P.ride, flying = !!heli?.flying;
-    for (const [sel, show] of [['[data-k="Gas"]', driving], ['[data-k="Brake"]', driving], ['[data-k="ShiftLeft"]', !driving && !flying], ['[data-k="Space"]', !flying]]) document.querySelector(sel).style.display = show ? "" : "none";
+    for (const [sel, show] of [['[data-k="Gas"]', driving], ['[data-k="Brake"]', driving], ['[data-k="ShiftLeft"]', !driving && !flying], ['[data-k="Space"]', !flying]]) { const btn = document.querySelector(sel); if (btn) btn.style.display = show ? "" : "none"; }
     if (driving && keys.Gas) ty = 1;
     if (driving && keys.Brake) ty = -1;
     if (shop.open || bank.open || food.open) tx = ty = 0;
@@ -7429,7 +7431,14 @@ diffuseColor.rgb *= k; }`);
       c.v = Math.max(-8, Math.min(max, c.v));
       const yaw = c.yaw - side * 2.1 * dt * Math.max(-1, Math.min(1, c.v / 9));
       const x = c.g.position.x + Math.sin(yaw) * c.v * dt, z = c.g.position.z + Math.cos(yaw) * c.v * dt;
-      if (carBlocked(c, x, z, yaw)) {
+      const at = c.g.position, hit = carBlocked(c, x, z, yaw);
+      // کشیده شدن به بغل: به جای ایستادن، در یک راستا سُر بخور
+      const slide = hit && [[x, at.z], [at.x, z]].sort((a, b) => Math.hypot(b[0] - at.x, b[1] - at.z) - Math.hypot(a[0] - at.x, a[1] - at.z)).find(([sx, sz]) => Math.hypot(sx - at.x, sz - at.z) > Math.abs(c.v) * dt * 0.7 && !carBlocked(c, sx, sz, c.yaw));
+      if (slide) {
+        at.x = slide[0];
+        at.z = slide[1];
+        c.v *= 0.98;
+      } else if (hit) {
         if (Math.abs(c.v) > 6 && police.cars().some((o) => Math.hypot(o.g.position.x - x, o.g.position.z - z) < 4.5)) police.crime("ram", P);
         wreck(c, Math.abs(c.v) > 4 ? Math.abs(c.v) * 1.2 : 0);
         c.v *= -0.25;
