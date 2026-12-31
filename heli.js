@@ -82,7 +82,7 @@ window.createHeli = ({ THREE, scene, groundH, colliders, pads, say, announce, cr
       P.yaw -= side * 1.6 * dt;
       const climb = lift || (keys.Space ? 1 : keys.ShiftLeft || keys.ShiftRight ? -1 : 0);
       const floor = groundH(P.x, P.z), air = P.y - floor > 0.5;
-      if (air) { P.x += Math.sin(P.yaw) * fwd * 28 * dt; P.z += Math.cos(P.yaw) * fwd * 28 * dt; }
+      if (air) { P.x += Math.sin(P.yaw) * fwd * 69.45 * dt; P.z += Math.cos(P.yaw) * fwd * 69.45 * dt; }
       P.y = Math.max(groundH(P.x, P.z), Math.min(90, P.y + climb * 10 * dt));
       P.vy = 0;
       // برخورد ملخ یا بدنه با ساختمان و دیوار
