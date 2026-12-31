@@ -1940,7 +1940,7 @@
         c.yaw = turn(c.yaw, yaw, f);
         settle2(c);
         for (const wheel of c.wheels) wheel.spin.rotation.x += step / (c.radius || 0.36);
-        c.g.visible = Math.hypot(at2.x - player.x, at2.z - player.z) < 220;
+        c.g.visible = Math.hypot(at2.x - player.x, at2.z - player.z) < 170;
       }
       const count = w[n++];
       for (let i = 0; i < count; i++, n += PER_PERSON) {
@@ -3980,25 +3980,27 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     $("select").insertAdjacentHTML("beforebegin", '<div id="jobs"><h2>شغلت را انتخاب کن</h2><div id="jobList"></div><div id="jobAbout"></div><b>دقت کن: فقط یک بار می‌توانی شغل انتخاب کنی!</b><button id="jobGo" disabled>همین شغل را می‌خواهم</button></div>');
     document.head.insertAdjacentHTML("beforeend", "<style>#jobs{display:none;flex-direction:column;align-items:center;gap:8px;margin:auto;max-width:92vw}#jobList button{margin:3px}</style>");
   }
-  var renderer = new THREE5.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  var renderer = new THREE5.WebGLRenderer({ antialias: !matchMedia("(pointer: coarse)").matches, powerPreference: "high-performance" });
   // Visual upgrade: color-managed, filmic rendering while retaining the existing scene/game logic.
   renderer.outputColorSpace = THREE5.SRGBColorSpace;
   renderer.toneMapping = THREE5.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.physicallyCorrectLights = true;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE5.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE5.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  var frameNo = 0;
   var quality = 1;
   var applyQuality = () => {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * quality);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1) * quality);
     renderer.setSize(innerWidth, innerHeight);
   };
   applyQuality();
   document.body.appendChild(renderer.domElement);
   var scene = new THREE5.Scene();
   scene.background = new THREE5.Color(9422830);
-  scene.fog = new THREE5.Fog(9422830, 145, 520);
-  var camera = new THREE5.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 400);
+  scene.fog = new THREE5.Fog(9422830, 130, 330);
+  var camera = new THREE5.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 340);
   addEventListener("resize", () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -4009,11 +4011,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   var sun = new THREE5.DirectionalLight(16772070, 2.35);
   sun.position.set(-180, 260, 120);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.left = -115;
-  sun.shadow.camera.right = 115;
-  sun.shadow.camera.top = 115;
-  sun.shadow.camera.bottom = -115;
+  var shadowRes = matchMedia("(pointer: coarse)").matches ? 512 : 1024;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
+  sun.shadow.camera.left = -65;
+  sun.shadow.camera.right = 65;
+  sun.shadow.camera.top = 65;
+  sun.shadow.camera.bottom = -65;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 520;
   sun.shadow.bias = -0.00018;
@@ -4196,7 +4199,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const h = dunes * smooth(18, 100, outside(x, z)) + peaks * smooth(860, 1080, Math.hypot(x - 280, z)) * smooth(0, 80, outside(x, z) - 15);
     const dry = x > CITY_C.x0 - 16 && z > CITY_C.z0 - 16 && z < CITY_C.z1 + 16;
     const wet = dry ? 0 : 1 - smooth(RIVER_HALF - 4, RIVER_HALF + 12, Math.abs(x - riverX(z)));
-    H2[j * (SEG + 1) + i] = h + (-7 - h) * wet;
+    H2[j * (SEG + 1) + i] = (x > 540 && x < 1220 && z > 520 && z < 2150 ? 0 : h + (-7 - h) * wet);
   }
   function groundH(x, z) {
     if (onBridge(x, z)) return deckY(x);
@@ -4238,17 +4241,20 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       scene.add(groundTile);
     }
   }
+  var roadSegs = [];
+  var decoMeshes = [];
   function road(x0, z0, x1, z1) {
+    if (window.CITY_MODELS?.roads) return void roadSegs.push({ a: { x: x0, z: z0 }, b: { x: x1, z: z1 }, half: ROAD / 2 });
     const alongX = z0 === z1, a = alongX ? x0 : z0, b = alongX ? x1 : z1;
     if (alongX) box2(b - a, 0.1, ROAD, 4539981, (a + b) / 2, 5e-3, z0);
     else box2(ROAD, 0.1, b - a, 4539981, x0, 0, (a + b) / 2);
   }
   for (const c of CITIES) {
-    for (let i = c.i0; i <= c.i1; i++) road(c.ox + i * BLOCK, c.z0 - ROAD / 2, c.ox + i * BLOCK, c.z1 + ROAD / 2);
-    for (let j = c.j0; j <= c.j1; j++) road(c.x0 - ROAD / 2, j * BLOCK, c.x1 + ROAD / 2, j * BLOCK);
+    for (let i = c.i0; i <= c.i1; i++) window.CITY_MODELS?.roads || road(c.ox + i * BLOCK, c.z0 - ROAD / 2, c.ox + i * BLOCK, c.z1 + ROAD / 2);
+    for (let j = c.j0; j <= c.j1; j++) window.CITY_MODELS?.roads || road(c.x0 - ROAD / 2, j * BLOCK, c.x1 + ROAD / 2, j * BLOCK);
     const dash = (v) => Math.abs((v % BLOCK + BLOCK) % BLOCK - BLOCK / 2) < BLOCK / 2 - ROAD / 2 - 2;
-    for (let s = c.z0; s < c.z1; s += 7) if (dash(s + 1.5)) for (let i = c.i0; i <= c.i1; i++) box2(0.3, 0.02, 3, 15918768, c.ox + i * BLOCK, 0.065, s);
-    for (let s = c.x0; s < c.x1; s += 7) if (dash(s - c.ox + 1.5)) for (let j = c.j0; j <= c.j1; j++) box2(3, 0.02, 0.3, 15918768, s, 0.07, j * BLOCK);
+    for (let s = c.z0; !window.CITY_MODELS?.roads && s < c.z1; s += 7) if (dash(s + 1.5)) for (let i = c.i0; i <= c.i1; i++) box2(0.3, 0.02, 3, 15918768, c.ox + i * BLOCK, 0.065, s);
+    for (let s = c.x0; !window.CITY_MODELS?.roads && s < c.x1; s += 7) if (dash(s - c.ox + 1.5)) for (let j = c.j0; j <= c.j1; j++) box2(3, 0.02, 0.3, 15918768, s, 0.07, j * BLOCK);
   }
   for (const c of CITIES) for (let i = c.i0; i < c.i1; i++) for (let j = c.j0; j < c.j1; j++) {
     const x = c.ox + (i + 0.5) * BLOCK, z = (j + 0.5) * BLOCK, half = BLOCK / 2 - ROAD / 2, W = PAVE, tone = c.lights ? 12172480 : 13087385;
@@ -4262,7 +4268,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   for (const c of CITIES) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
     const x = c.ox + i * BLOCK, z = j * BLOCK;
     for (const [dx, dz, has] of [[1, 0, i < c.i1 || c === CITY_A && j === 0], [-1, 0, i > c.i0 || c === CITY_B && j === 0], [0, 1, j < c.j1], [0, -1, j > c.j0]]) {
-      if (!has) continue;
+      if (!has || window.CITY_MODELS?.roads) continue;
       for (let o = -8; o <= 8; o += 1.6) box2(dx ? 2.4 : 0.8, 0.02, dx ? 0.8 : 2.4, WHITE2, x + dx * IN + (dx ? 0 : o), 0.066, z + dz * IN + (dx ? o : 0));
       if (litAt(c, i, j)) box2(dx ? 0.4 : 8.6, 0.02, dx ? 8.6 : 0.4, WHITE2, x + dx * STOP + dz * 4.5, 0.067, z + dz * STOP - dx * 4.5);
     }
@@ -4322,8 +4328,15 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     scene.add(new THREE5.Mesh(g, new THREE5.MeshPhysicalMaterial({ color: 3116984, metalness: 0.22, roughness: 0.19, clearcoat: 0.9, clearcoatRoughness: 0.12, transparent: true, opacity: 0.9 })));
   }
   var WALLS = [14268810, 13213035, 15127210, 12157018, 14469024];
+  var treeSpots;
   function tree(x, z) {
+    if (x > 540 && x < 1220 && z > 520 && z < 2150) return;
     const y = groundH(x, z);
+    if (window.CITY_MODELS) {
+      (treeSpots || (treeSpots = [])).push({ x, y, z });
+      solid(x, z, 0.8, 0.8, y + 7);
+      return;
+    }
     const variant = Math.abs(Math.floor(x * 13 + z * 7)) % 3;
     const foliage = [3046706, 3378234, 3905340, 3575590, 2787384];
     const crown = foliage[Math.abs(Math.floor(x * 13 + z * 7)) % foliage.length];
@@ -4385,8 +4398,25 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
   }
   var HOSPITAL = { i: -4, j: 3, x: -336, z: 301 };
+  function scaledSpot(x, z) {
+    const b = window.BIG, k = b ? b.k : 1;
+    return [b ? b.cx + (x - b.cx) * k : x, 0.06, b ? b.cz + (z - b.cz) * k : z, Math.PI, k, k, k];
+  }
   function hospital(cx, cz) {
     const WHITE3 = 16053488, RED = 14036783, GLASS = 3104115, bz = cz + 4, front2 = bz - 7;
+    const H = window.HOSPITAL_MODEL;
+    if (H) {
+      // مدل رو به ‎+z ساخته شده، پس نیم‌دور می‌چرخد تا در رو به خیابان باشد
+      const [x0, x1, z0, z1, top] = H.box, ox = cx + (x0 + x1) / 2, oz = front2 + z1;
+      (window.HOSPITAL_SPOTS ||= []).push(scaledSpot(ox, oz));
+      solid(cx, oz - (z0 + z1) / 2, x1 - x0, z1 - z0, top);
+      const tag = nameTag("بیمارستان");
+      tag.material.depthTest = true;
+      tag.scale.multiplyScalar(5);
+      tag.position.set(cx, top + 2, front2);
+      if (!window.BIG) scene.add(tag);
+      return;
+    }
     box2(26, 9, 14, WHITE3, cx, 4.5, bz);
     solid(cx, bz, 26, 14, 9);
     box2(26.4, 0.5, 14.4, RED, cx, 9.25, bz);
@@ -4422,15 +4452,20 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     cell.position.set(jx, 3.9, jz - 3.5);
     scene.add(cell);
     const WALL2 = 14278112, GREEN = 1532986, GLASS = 3104115, bz = cz + 8, front2 = bz - 5;
+    const M = window.POLICE_MODEL;
+    if (M) (window.POLICE_SPOTS ||= []).push(scaledSpot(cx, front2 + M.d / 2));
+    const WIDE = M ? 28 : 24, DEEP = M ? M.d : 10, TALL = M ? M.h : 7.5;
+    solid(cx, front2 + DEEP / 2, WIDE, DEEP, TALL);
+    if (!M) {
     box2(24, 7.5, 10, WALL2, cx, 3.75, bz);
-    solid(cx, bz, 24, 10, 7.5);
     box2(24.4, 1, 10.4, GREEN, cx, 7.6, bz);
     for (const y of [2.4, 5.4]) for (const u of [-9, -5, 5, 9]) box2(2, 1.6, 0.12, GLASS, cx + u, y, front2 - 0.05);
     box2(2.8, 2.8, 0.14, GLASS, cx, 1.4, front2 - 0.06);
     box2(5, 0.3, 1.8, GREEN, cx, 3.2, front2 - 0.9);
+    }
     box2(26, 0.05, 13, 5593183, cx, 0.05, cz - 7);
     for (const u of [-13, 13]) for (let k = 0; k < 5; k++) box2(0.25, 1.1, 0.25, GREEN, cx + u, 0.55, cz - 13 + k * 3);
-    for (const [text, y, z, x] of [["کلانتری", 9.6, front2, cx], ["پارکینگ توقیف", 2.3, cz - 13, cx - 11]]) {
+    for (const [text, y, z, x] of [["کلانتری", TALL + 2, front2, cx], ["پارکینگ توقیف", 2.3, cz - 13, cx - 11]]) {
       const sign = nameTag(text);
       sign.material.depthTest = true;
       sign.scale.multiplyScalar(text.length > 8 ? 3 : 5);
@@ -4495,9 +4530,18 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   function sideTrees(cx, cz) {
     for (const a of [-1, 1]) for (const o of [-12, 0, 12]) tree(cx + a * 32, cz + o);
   }
+  var villaSpots = [];
   function parkBlock(cx, cz, trees) {
     disc(30, 7314261, cx, 0.02, cz);
-    for (let t = 0; t < trees; t++) tree(cx + (rnd() - 0.5) * 52, cz + (rnd() - 0.5) * 52);
+    const villa = window.CITY_MODELS?.house;
+    if (villa) {
+      villaSpots.push({ x: cx, z: cz });
+      solid(cx, cz, 9, 12, 10);
+    }
+    for (let t = 0; t < trees; t++) {
+      const x = cx + (rnd() - 0.5) * 52, z = cz + (rnd() - 0.5) * 52;
+      if (!villa || Math.hypot(x - cx, z - cz) > 14) tree(x, z);
+    }
   }
   var POST = { i: 2, j: 0, x: 240, z: 62 };
   function postOffice() {
@@ -4560,8 +4604,17 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       for (let t = 0; t < 4; t++) tree(cx + (rnd() - 0.5) * 40, cz + (rnd() - 0.5) * 20);
     }
   }
+  var towerSpots = [];
   function tower(x, z, face) {
     const w = 11 + rnd() * 3, d = 11 + rnd() * 3, h = 9 + Math.floor(rnd() * 6) * 3.4, c = pick([15328474, 13621468, 14136474, 10467524, 11887962]);
+    if (window.CITY_MODELS && window.CITY_MODELS.towers) {
+      towerSpots.push({ x, z, w, h, d, face });
+      solid(x, z, w, d, h);
+      box2(w * 0.7, 0.3, 1.2, pick([13912123, 2858138, 14721072]), x, 2.9, z + face * (d / 2 + 0.6));
+      box2(1.5, 2.3, 0.12, 3877408, x, 1.15, z + face * (d / 2 + 0.08));
+      doors.push({ city: CITY_B, x, z: z + face * (d / 2 + 0.3), sx: x, sz: z + face * (BLOCK / 2 - IN - BACK) });
+      return;
+    }
     box2(w, h, d, c, x, h / 2, z);
     box2(w + 0.4, 0.5, d + 0.4, 5990256, x, h + 0.25, z);
     box2(2.5, 1.2, 2.5, 9082011, x + w / 5, h + 1, z - d / 5);
@@ -4701,6 +4754,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   {
     for (let k = 1; k < HIGHWAY.length; k++) {
       const a = HIGHWAY[k - 1], b = HIGHWAY[k], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      if (window.CITY_MODELS?.roads) {
+        roadSegs.push({ a, b, half: ROAD / 2 });
+        continue;
+      }
       add(new THREE5.BoxGeometry(ROAD, 0.1, len + 5).rotateY(yaw), 4539981, x, k % 2 ? 0.01 : 0.016, z);
       add(new THREE5.BoxGeometry(0.3, 0.02, len * 0.5).rotateY(yaw), 15918768, x, 0.08, z);
     }
@@ -4735,6 +4792,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       const rand = W4.rand;
       W4.segs.forEach(({ a, b, half }, k) => {
         const len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+        if (window.CITY_MODELS?.roads && half < 30 && !W4.bridge(x, z)) return void roadSegs.push({ a, b, half });
         add(new THREE5.BoxGeometry(half * 2, 0.1, len + half).rotateY(yaw), 4539981, x, 0.01 + k % 5 * 3e-3, z);
         const sg = W4.segs[k];
         if (!(sg.grid || sg.hw) || W4.bridge(x, z)) return;
@@ -4785,7 +4843,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         const add0 = add, solid0 = solid;
         add = (g, c, x, y, z) => add0(g.scale(k, k, k), c, cx + (x - cx) * k, y * k, cz + (z - cz) * k);
         solid = (x, z, w, d, h) => solid0(cx + (x - cx) * k, cz + (z - cz) * k, w * k, d * k, h * k);
+        // مدل‌های آماده هم باید مثل بقیه‌ی ساختمان بزرگ شوند
+        window.BIG = { cx, cz, k };
         build({ box: (...a) => box2(...a), solid: (...a) => solid(...a) });
+        window.BIG = null;
         add = add0;
         solid = solid0;
       };
@@ -4858,8 +4919,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       }
     }
     const C = CITY_C;
-    for (let i = C.i0; i <= C.i1; i++) road(C.ox + i * BLOCK, C.z0 - ROAD / 2, C.ox + i * BLOCK, C.z1 + ROAD / 2);
-    for (let j = C.j0; j <= C.j1; j++) road(C.x0 - ROAD / 2, j * BLOCK, C.x1 + ROAD / 2, j * BLOCK);
+    for (let i = C.i0; i <= C.i1; i++) window.CITY_MODELS?.roads || road(C.ox + i * BLOCK, C.z0 - ROAD / 2, C.ox + i * BLOCK, C.z1 + ROAD / 2);
+    for (let j = C.j0; j <= C.j1; j++) window.CITY_MODELS?.roads || road(C.x0 - ROAD / 2, j * BLOCK, C.x1 + ROAD / 2, j * BLOCK);
     for (let s = C.z0; s < C.z1; s += 7) if (Math.abs((s + 1.5 - Math.floor((s + 1.5) / BLOCK) * BLOCK) - BLOCK / 2) < BLOCK / 2 - ROAD / 2 - 2) for (let i = C.i0; i <= C.i1; i++) box2(0.3, 0.02, 3, 15918768, C.ox + i * BLOCK, 0.065, s);
     for (let s = C.x0; s < C.x1; s += 7) if (Math.abs((s + 1.5 - C.ox - Math.floor((s + 1.5 - C.ox) / BLOCK) * BLOCK) - BLOCK / 2) < BLOCK / 2 - ROAD / 2 - 2) for (let j = C.j0; j <= C.j1; j++) box2(3, 0.02, 0.3, 15918768, s, 0.07, j * BLOCK);
     for (let i = C.i0; i < C.i1; i++) for (let j = C.j0; j < C.j1; j++) {
@@ -4917,8 +4978,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         const x = c.ox + i * BLOCK, z = j * BLOCK;
         // Zebra crossings on the principal approaches to every grid intersection.
         for (const side of [-1, 1]) {
-          if (i < c.i1) for (let q = -6; q <= 6; q += 2.4) box2(0.9, 0.035, 1.05, asphaltMark, x + ROAD / 2 + 1.2, 0.095, z + side * q);
-          if (j < c.j1) for (let q = -6; q <= 6; q += 2.4) box2(1.05, 0.035, 0.9, asphaltMark, x + side * q, 0.095, z + ROAD / 2 + 1.2);
+          if (!window.CITY_MODELS?.roads && i < c.i1) for (let q = -6; q <= 6; q += 2.4) box2(0.9, 0.035, 1.05, asphaltMark, x + ROAD / 2 + 1.2, 0.095, z + side * q);
+          if (!window.CITY_MODELS?.roads && j < c.j1) for (let q = -6; q <= 6; q += 2.4) box2(1.05, 0.035, 0.9, asphaltMark, x + side * q, 0.095, z + ROAD / 2 + 1.2);
         }
         // One paired lamp set per block, kept on sidewalks rather than in the carriageway.
         if ((i + j) % 2 === 0) {
@@ -4945,10 +5006,33 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
   }
   var mats = /* @__PURE__ */ new Map();
+  // بافت‌های ساختگی (بدون فایل عکس): آسفالت، سنگ‌فرش، چمن، برگ، آجر و نما
+  var detail = (m, c) => {
+    if (!Number.isInteger(c)) return;
+    const r = (c >> 16 & 255) / 255, g = (c >> 8 & 255) / 255, b = (c & 255) / 255;
+    const hi = Math.max(r, g, b), lo = Math.min(r, g, b), light = (hi + lo) / 2;
+    const green = g === hi && g - lo > 0.08;
+    const grey = hi - lo < 0.14;
+    const warm = r === hi && r - b > 0.16;
+    const flat = green ? "k *= 0.82 + 0.3 * noise(vW.xz * 0.35) + 0.14 * fade * (noise(vW.xz * 5.0) - 0.5);" : grey && light < 0.42 ? "k *= 0.9 + 0.14 * noise(vW.xz * 0.2) + 0.3 * fade * (noise(vW.xz * 9.0) - 0.5);" : grey ? "vec2 t = vW.xz / 1.2; vec2 e = step(vec2(0.04), fract(t)); k *= mix(1.0, (0.72 + 0.28 * e.x * e.y) * (0.92 + 0.16 * hash(floor(t))), fade);" : "k *= 0.94 + 0.12 * noise(vW.xz * 1.5);";
+    const side = green ? "k *= 0.72 + 0.56 * mix(0.5, noise(vW.xz * 3.0 + vW.y * 2.3), fade);" : warm ? "vec2 t = vec2((vW.x + vW.z) / 0.7, vW.y / 0.3); t.x += 0.5 * mod(floor(t.y), 2.0); vec2 e = step(vec2(0.06, 0.14), fract(t)); k *= mix(1.0, (0.7 + 0.3 * e.x * e.y) * (0.85 + 0.3 * hash(floor(t))), fade);" : "k *= 1.0 - 0.14 * fade * step(fract(vW.y / 3.2), 0.05); k *= 0.95 + 0.1 * noise(vec2(vW.x + vW.z, vW.y) * 0.8);";
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vW;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }`).replace("#include <color_fragment>", `#include <color_fragment>
+{ float k = 1.0; float fade = 1.0 - smoothstep(35.0, 120.0, length(vW - cameraPosition));
+if (abs(normalize(cross(dFdx(vW), dFdy(vW))).y) > 0.8) { ${flat} } else { ${side} }
+diffuseColor.rgb *= k; }`);
+    };
+    m.customProgramCacheKey = () => flat + side;
+  };
   var mat = (c) => {
-    if (!mats.has(c)) mats.set(c, new THREE5.MeshStandardMaterial({
-      color: c, flatShading: true, roughness: 0.66, metalness: 0.025
+    if (!mats.has(c)) mats.set(c, new THREE5.MeshLambertMaterial({
+      color: c, flatShading: true
     }));
+    detail(mats.get(c), c);
     return mats.get(c);
   };
   for (const { color, list } of buckets.values()) {
@@ -4956,6 +5040,250 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     worldMesh.castShadow = true;
     worldMesh.receiveShadow = true;
     scene.add(worldMesh);
+  }
+  // درخت‌های آماده از models.js، با instancing تا بازی سبک بماند
+  if (window.CITY_MODELS) {
+    const bytes = (t) => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+    const load = (m) => {
+      const p = new Int16Array(bytes(m.p).buffer), c = bytes(m.c), col = new Float32Array(c.length), t = new THREE5.Color();
+      for (let i = 0; i < c.length; i += 3) t.setRGB(c[i] / 255, c[i + 1] / 255, c[i + 2] / 255, THREE5.SRGBColorSpace).toArray(col, i);
+      const geo = new THREE5.BufferGeometry();
+      geo.setAttribute("position", new THREE5.BufferAttribute(Float32Array.from(p, (v) => v / (m.k || 100)), 3));
+      geo.setAttribute("color", new THREE5.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      geo.computeBoundingBox();
+      return geo;
+    };
+    const models = window.CITY_MODELS.trees.map(load);
+    const treeMat = new THREE5.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const groups = new Map();
+    for (const s of treeSpots || []) {
+      const n = Math.abs(Math.floor(s.x * 13 + s.z * 7)) % models.length;
+      const key = n + "|" + Math.floor(s.x / 160) + "|" + Math.floor(s.z / 160);
+      if (!groups.has(key)) groups.set(key, { n, list: [] });
+      groups.get(key).list.push(s);
+    }
+    const dummy = new THREE5.Object3D();
+    for (const { n, list } of groups.values()) {
+      const inst = new THREE5.InstancedMesh(models[n], treeMat, list.length);
+      list.forEach((s, i) => {
+        const size = (5.6 + Math.abs(s.x + s.z) % 1.6) / models[n].boundingBox.max.y;
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.y = s.x * 7 + s.z;
+        dummy.scale.setScalar(size);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.castShadow = inst.receiveShadow = true;
+      inst.computeBoundingSphere();
+      scene.add(inst);
+    }
+    const towers = (window.CITY_MODELS.towers || []).map(load);
+    const blocks = new Map();
+    for (const s of towerSpots) {
+      const n = Math.abs(Math.floor(s.x * 3 + s.z)) % towers.length;
+      const key = n + "|" + Math.floor(s.x / 160) + "|" + Math.floor(s.z / 160);
+      if (!blocks.has(key)) blocks.set(key, { n, list: [] });
+      blocks.get(key).list.push(s);
+    }
+    for (const { n, list } of blocks.values()) {
+      const inst = new THREE5.InstancedMesh(towers[n], treeMat, list.length);
+      const size = towers[n].boundingBox.getSize(new THREE5.Vector3());
+      list.forEach((s, i) => {
+        dummy.position.set(s.x, 0, s.z);
+        dummy.rotation.y = s.face > 0 ? 0 : Math.PI;
+        dummy.scale.set(s.w / size.x, s.h / size.y, s.d / size.z);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.castShadow = inst.receiveShadow = true;
+      inst.computeBoundingSphere();
+      scene.add(inst);
+    }
+  }
+  // کاشی خیابان از پک LowPoly و خانه‌ی سنگی
+  if (window.CITY_MODELS) {
+    const { roads, house: villa } = window.CITY_MODELS;
+    const read = (m) => {
+      const bytes = (t) => Uint8Array.from(atob(t), (ch) => ch.charCodeAt(0));
+      const p = new Int16Array(bytes(m.p).buffer), c = bytes(m.c), col = new Float32Array(c.length), t = new THREE5.Color();
+      for (let i = 0; i < c.length; i += 3) t.setRGB(c[i] / 255, c[i + 1] / 255, c[i + 2] / 255, THREE5.SRGBColorSpace).toArray(col, i);
+      const geo = new THREE5.BufferGeometry();
+      geo.setAttribute("position", new THREE5.BufferAttribute(Float32Array.from(p, (v) => v / m.k), 3));
+      geo.setAttribute("color", new THREE5.BufferAttribute(col, 3));
+      if (m.i) geo.setIndex(new THREE5.BufferAttribute(new (m.w === 4 ? Uint32Array : Uint16Array)(bytes(m.i).buffer), 1));
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const material = new THREE5.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const place = (geo, list) => {
+      if (!list.length) return;
+      const inst = new THREE5.InstancedMesh(geo, material, list.length), dummy = new THREE5.Object3D();
+      list.forEach(([x, y, z, ry, sx, sy, sz, rz = 0], i) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, ry, rz, "YZX");
+        dummy.scale.set(sx, sy, sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.receiveShadow = true;
+      inst.castShadow = geo === villaGeo;
+      inst.computeBoundingSphere();
+      scene.add(inst);
+    };
+    const villaGeo = villa && read(villa);
+    if (villa) place(villaGeo, villaSpots.map((v) => [v.x, 0, v.z, 0, 1.2, 1.2, 1.2]));
+    if (roads) {
+      const tiles = { straight: [], crossroad: [], intersection: [], bend: [] };
+      const put = (name, x, z, k, len = ROAD) => tiles[name].push([x, 0, z, k * Math.PI / 2, len, 6, ROAD]);
+      const turn = (name, arms) => [0, 1, 2, 3].find((k) => roads[name].open.map((_, d) => roads[name].open[(d + k) % 4]).join() === arms.join());
+      for (const c of [...CITIES, CITY_C]) for (let i = c.i0; i <= c.i1; i++) for (let j = c.j0; j <= c.j1; j++) {
+        const x = c.ox + i * BLOCK, z = j * BLOCK;
+        const arms = [i < c.i1 || c === CITY_A && j === 0, j < c.j1, i > c.i0 || c === CITY_B && j === 0, j > c.j0].map(Number);
+        const count = arms[0] + arms[1] + arms[2] + arms[3];
+        const name = count === 4 ? "crossroad" : count === 3 ? "intersection" : "bend";
+        put(name, x, z, turn(name, arms) ?? 0);
+        const step = (BLOCK - ROAD) / 4;
+        for (let n = 0; n < 4; n++) {
+          const o = ROAD / 2 + step * (n + 0.5);
+          if (i < c.i1) put("straight", x + o, z, 0, step);
+          if (j < c.j1) put("straight", x, z + o, 1, step);
+        }
+      }
+      const lines = [];
+      for (const c of [...CITIES, CITY_C]) {
+        for (let i = c.i0; i <= c.i1; i++) lines.push({ a: { x: c.ox + i * BLOCK, z: c.z0 }, b: { x: c.ox + i * BLOCK, z: c.z1 }, half: ROAD / 2 });
+        for (let j = c.j0; j <= c.j1; j++) lines.push({ a: { x: c.x0, z: j * BLOCK }, b: { x: c.x1, z: j * BLOCK }, half: ROAD / 2 });
+      }
+      showcase(read, material);
+      roadSegs.forEach(({ a, b, half }, k) => {
+        const total = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(total / 20)), yaw = Math.atan2(a.z - b.z, b.x - a.x);
+        for (let q = 0; q < n; q++) {
+          const at = (t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+          const p0 = at(q / n), p1 = at((q + 1) / n), m = at((q + 0.5) / n), y0 = groundH(p0.x, p0.z), y1 = groundH(p1.x, p1.z);
+          tiles.straight.push([m.x, (y0 + y1) / 2 + (k % 4) * 4e-3, m.z, yaw, total / n + 0.8, 6, half * 2, Math.atan2(y1 - y0, total / n)]);
+        }
+      });
+      decorate(lines.concat(roadSegs), read, material);
+      for (const name in tiles) place(read(roads[name]), tiles[name]);
+    }
+    if (window.HOSPITAL_MODEL) place(read(window.HOSPITAL_MODEL), window.HOSPITAL_SPOTS || []);
+    if (window.POLICE_MODEL) place(read(window.POLICE_MODEL), window.POLICE_SPOTS || []);
+    const homeModels = window.CITY_MODELS.houses;
+    if (homeModels) {
+      const lists = homeModels.map(() => []);
+      for (const s of window.HOUSE_SPOTS || []) {
+        const n = Math.abs(Math.floor(s.x * 7 + s.z * 3)) % homeModels.length, [w, , d] = homeModels[n].s;
+        lists[n].push([s.x, 0, s.z, s.front > 0 ? 0 : Math.PI, s.w / w, Math.min(1, (s.w / w + s.d / d) / 2 + 0.15), s.d / d]);
+      }
+      lists.forEach((list, n) => place(read(homeModels[n]), list));
+    }
+    if (!roads) {
+    }
+  }
+  // همه‌ی مدل‌های پک LowPoly، فقط در جای خالی (دور از جاده، ساختمان و رودخانه) در هر چهار شهر
+  // محله‌ی جدید جنوب شهر دوم: هر مدل پک دست‌کم یک بار، ردیف به ردیف و بدون تداخل
+  function showcase(read, material) {
+    const all = [...window.CITY_MODELS.all, ...window.CITY_MODELS.ground || []];
+    if (!all.length) return;
+    all.sort((a, b) => b.s[2] - a.s[2]);
+    const X0 = 580, X1 = 1180, street = (z) => roadSegs.push({ a: { x: 556, z }, b: { x: X1, z }, half: 7 });
+    let x = X0, z = 600, depth = 0;
+    const dummy = new THREE5.Object3D();
+    street(z - 14);
+    for (const m of all) {
+      const k = Math.min(1, 200 / Math.max(m.s[0], m.s[2])), w = m.s[0] * k, d = m.s[2] * k;
+      // مسیر وسط (x = 752) برای رانندگی خالی می‌ماند
+      if (x < 764 && x + w > 740) x = 764;
+      if (x + w > X1) {
+        z += depth + 22;
+        street(z - 11);
+        x = X0;
+        depth = 0;
+        if (x < 764 && x + w > 740) x = 764;
+      }
+      const mesh = new THREE5.InstancedMesh(read(m), material, 1);
+      dummy.position.set(x + w / 2, m.s[1] < 0.6 ? 0.03 : 0, z + d / 2);
+      dummy.scale.setScalar(k);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(0, dummy.matrix);
+      mesh.receiveShadow = true;
+      mesh.castShadow = m.s[1] > 3;
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+      decoMeshes.push(mesh);
+      if (m.s[1] > 0.8 && Math.max(w, d) > 0.8) solid(x + w / 2, z + d / 2, w * 0.9, d * 0.9, m.s[1]);
+      x += w + 4;
+      depth = Math.max(depth, d);
+    }
+    // جاده‌ی ورودی از شهر دوم
+    roadSegs.push({ a: { x: 752, z: CITY_B.z1 + ROAD / 2 }, b: { x: 752, z: z + depth }, half: ROAD / 2 });
+    console.log("district models:", all.length, "ends at z =", z + depth);
+  }
+  function decorate(lines, read, material) {
+    const models = window.CITY_MODELS.all;
+    if (!models) return;
+    let seed = 99;
+    const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const cells = new Map(), CELL2 = 40;
+    const each = (x0, x1, z0, z1, fn) => {
+      for (let i = Math.floor(x0 / CELL2); i <= Math.floor(x1 / CELL2); i++) for (let j = Math.floor(z0 / CELL2); j <= Math.floor(z1 / CELL2); j++) fn(i + "," + j);
+    };
+    const block = (x0, x1, z0, z1) => each(x0, x1, z0, z1, (k) => {
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push([x0, x1, z0, z1]);
+    });
+    for (const c of colliders) block(c.x0, c.x1, c.z0, c.z1);
+    for (const { a, b, half } of lines) {
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / half) || 1;
+      for (let q = 0; q <= n; q++) {
+        const x = a.x + (b.x - a.x) * q / n, z = a.z + (b.z - a.z) * q / n;
+        block(x - half, x + half, z - half, z + half);
+      }
+    }
+    const free = (x0, x1, z0, z1) => {
+      let ok = true;
+      each(x0, x1, z0, z1, (k) => ok && (ok = !(cells.get(k) || []).some((r) => x0 < r[1] && x1 > r[0] && z0 < r[3] && z1 > r[2])));
+      return ok;
+    };
+    const cell = (x, z) => Math.floor(x / 192) + "|" + Math.floor(z / 192);
+    const order = models.map((m, i) => i).sort((a, b) => models[b].s[0] * models[b].s[2] - models[a].s[0] * models[a].s[2]);
+    const spots = models.map(() => ({}));
+    for (const area of [CITY_A, CITY_B, CITY_C, W4.rect]) for (const i of order) {
+      const [w, h, d] = models[i].s, big = Math.max(w, d);
+      let left = big > 3 ? 1 : 2;
+      // بزرگ‌ها اگر داخل شهر جا نشدند، حاشیه‌ی بیرون شهر را هم امتحان می‌کنیم
+      for (let t = 0; t < 900 && left; t++) {
+        const pad = t < 300 ? 0 : t < 600 ? 90 : 220;
+        const x = area.x0 - pad + rand() * (area.x1 - area.x0 + pad * 2), z = area.z0 - pad + rand() * (area.z1 - area.z0 + pad * 2);
+        const box = [x - w / 2 - 0.5, x + w / 2 + 0.5, z - d / 2 - 0.5, z + d / 2 + 0.5];
+        if (Math.abs(x - riverX(z)) < RIVER_HALF + big || !free(...box)) continue;
+        const y = groundH(x, z);
+        block(...box);
+        (spots[i][cell(x, z)] || (spots[i][cell(x, z)] = [])).push({ x, y, z });
+        if (h > 0.8 && big > 0.8) solid(x, z, w * 0.9, d * 0.9, y + h);
+        left--;
+      }
+    }
+    const dummy = new THREE5.Object3D();
+    models.forEach((m, i) => {
+      const groups = Object.values(spots[i]);
+      if (!groups.length) return;
+      const geo = read(m);
+      for (const list of groups) {
+      const inst = new THREE5.InstancedMesh(geo, material, list.length);
+      list.forEach((p, n) => {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.updateMatrix();
+        inst.setMatrixAt(n, dummy.matrix);
+      });
+      inst.castShadow = m.s[1] > 3;
+        decoMeshes.push(inst);
+      inst.receiveShadow = true;
+      inst.computeBoundingSphere();
+      scene.add(inst);
+      }
+    });
   }
   var lamps = {};
   {
@@ -5139,6 +5467,11 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     } }
   });
   function makeOfficer() {
+    if (window.OFFICER_PACK) {
+      const officer = makeModel(window.OFFICER_PACK);
+      officer.scale.setScalar(0.95);
+      return officer;
+    }
     const g = person(2055224, 1519647);
     part(0.54, 0.14, 0.56, 1519647, 0, 2.24, 0.04, g);
     return g;
@@ -5354,7 +5687,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         driveCar(c, others, dt, clock);
         settle(c);
       }
-      c.g.visible = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 220;
+      c.g.visible = Math.hypot(c.g.position.x - P.x, c.g.position.z - P.z) < 170;
     }
   }
   var SPOTS = [[0, 192], [-192, -48], [192, 48], [96, -144], [-288, 240], [288, -240], [0, -240], [-96, 96], [192, 240], [-240, 288], [24, 30], [-48, 0], [-288, -144], [-480, 384], [-384, -96], [-192, 480], [1040, 384], [944, -192], [464, 144], [560, -96], [656, 96], [752, 240], [848, -240], [520, 0]];
@@ -5713,7 +6046,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       el("swapBtn").style.display = P.cell > 0 || P.dead > 0 || el("gang").style.display !== "none" ? "none" : "block";
       if (beat++ % 5 === 0) {
         syncBook();
-        send({ k: "gang", job: jobs.id, book });
+        send({ k: "gang", job: jobs.id, book, heli: !!heli?.flying });
         mob.flags((i) => owner(i));
       }
       const inside = P.y > 200;
@@ -5727,6 +6060,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }, 1e3);
     el("gangBtn").onclick = () => shown === "job" ? pickJob(false) : office();
     return {
+      jobOf: (name) => seen.get(name)?.job,
+      isFlying: (name) => !!seen.get(name)?.heli && Date.now() - seen.get(name).at < 8e3,
+      shoot: (name) => send({ k: "helishot", to: name }),
+      announce: () => send({ k: "gang", job: jobs.id, book, heli: !!heli?.flying }),
       count: (job) => online2(job).length + (jobs.id === job ? 1 : 0),
       // گادفادرها روی نقشه‌ی پلیس دیده نمی‌شوند
       visible: (name, at) => {
@@ -5797,8 +6134,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       },
       receive(m) {
         if (warReceive(m)) return true;
+        if (m.k === "helishot") {
+          if (m.to === user?.name && police.state.stars && seen.get(m.from)?.job === "police") heliHit();
+          return true;
+        }
         if (m.k === "gang") {
-          seen.set(m.from, { job: m.job, at: Date.now() });
+          seen.set(m.from, { job: m.job, heli: m.heli, at: Date.now() });
           merge(m.book);
           return true;
         }
@@ -6258,7 +6599,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     add(name, id2, s) {
       const ch = CHARACTERS.find((c) => c.id === id2);
       if (!ch) return null;
-      const o = { name, g: ch.make(), tag: nameTag(name), car: null, phase: 0, target: s };
+      const o = { name, ch, g: ch.make(), tag: nameTag(name), car: null, phase: 0, target: s };
       o.g.scale.setScalar(0.95);
       o.g.position.set(s[0], s[1], s[2]);
       scene.add(o.g, o.tag);
@@ -6301,6 +6642,8 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         o.phase += dt * 6;
         pose(o.fare, o.phase, far > 0.2 ? 0.6 : 0);
       } else if (o.fare) o.fare.visible = false;
+      const cop = isUniform(gang.jobOf(o.name));
+      if (cop !== !!o.g.userData.cop) o.g = dress(o.g, o.ch, cop);
       const body = o.car ? o.car.g : o.g;
       o.g.visible = !o.car && !seat;
       if (o.car && o.car !== P.car) {
@@ -6332,9 +6675,26 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       o.tag.position.set(at2.x, at2.y + 2.3 + n * 0.36, at2.z);
     }
   }
+  // لباس پلیس: تا وقتی شغل بازیکن پلیس است با این مدل دیده می‌شود
+  var myCharacter = null;
+  var makeLook = (character, cop) => cop ? makeModel(window.COP_PACK) : character.make();
+  var isUniform = (job) => job === "police" && !!window.COP_PACK;
+  function dress(old, character, cop) {
+    const g = makeLook(character, cop);
+    g.position.copy(old.position);
+    g.rotation.copy(old.rotation);
+    g.scale.copy(old.scale);
+    g.visible = old.visible;
+    g.userData.cop = cop;
+    scene.remove(old);
+    scene.add(g);
+    return g;
+  }
   function play(character) {
+    myCharacter = character;
     scene.remove(hero);
-    hero = character.make();
+    hero = makeLook(character, isUniform(jobs.id));
+    hero.userData.cop = isUniform(jobs.id);
     hero.scale.setScalar(0.95);
     scene.add(hero);
     tag = nameTag(user.name);
@@ -6582,6 +6942,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   $("low").onclick = () => {
     quality = quality === 1 ? 0.65 : 1;
     applyQuality();
+    sun.castShadow = quality === 1;
     $("low").textContent = quality === 1 ? "گرافیک: عادی" : "گرافیک: سبک";
   };
   function collide(x, z, r, y) {
@@ -7034,6 +7395,10 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       tx = J.x;
       ty = J.y;
     }
+    const driving = !!P.car && !P.ride, flying = !!heli?.flying;
+    for (const [sel, show] of [['[data-k="Gas"]', driving], ['[data-k="Brake"]', driving], ['[data-k="ShiftLeft"]', !driving && !flying], ['[data-k="Space"]', !flying]]) document.querySelector(sel).style.display = show ? "" : "none";
+    if (driving && keys.Gas) ty = 1;
+    if (driving && keys.Brake) ty = -1;
     if (shop.open || bank.open || food.open) tx = ty = 0;
     bank.tick(dt);
     food.tick(dt);
@@ -7047,9 +7412,13 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     idle += dt;
     if (P.dead > 0) {
       if ((P.dead -= dt) <= 0) P.jail ? release_() : revive();
-    } else if (P.ride) ride(dt);
+    } else if (heli?.flying) {
+      heli.fly(dt, P, fwd, side, keys);
+      if (idle > 1.2) camYaw += Math.atan2(Math.sin(P.yaw - camYaw), Math.cos(P.yaw - camYaw)) * Math.min(1, dt * 2.5);
+    }
+    else if (P.ride) ride(dt);
     else if (P.car) {
-      const c = P.car, spec = c.spec || SPECS.samand, max = (keys.ShiftLeft || keys.ShiftRight ? spec.boost : spec.max) * ((c.dmg || 0) >= 100 ? 0 : 1 - (c.dmg || 0) / 150);
+      const c = P.car, spec = c.spec || SPECS.samand, max = (keys.ShiftLeft || keys.ShiftRight || keys.Gas ? spec.boost : spec.max) * ((c.dmg || 0) >= 100 ? 0 : 1 - (c.dmg || 0) / 150);
       const dry = c.fuel <= 0, braking = fwd * c.v < 0;
       if (!dry || braking) c.v += fwd * (braking ? 34 : spec.acc) * dt;
       if (dry) c.v *= Math.pow(0.6, dt);
@@ -7121,10 +7490,12 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       animate(hero, P.phase, moving ? 0.8 : 0);
       P.moving = !!moving;
     }
+    if (myCharacter && isUniform(jobs.id) !== !!hero.userData.cop) hero = dress(hero, myCharacter, isUniform(jobs.id));
     hero.position.set(P.x, P.y, P.z);
     hero.rotation.y = P.yaw;
     if (tag) tag.position.set(P.x, P.y + (P.car ? 2.3 : 2.15), P.z);
     stepWorld(dt);
+    updateHeli(dt);
     updateHealth(dt);
     for (const n of life.outdoors()) {
       if (n.down > 0 || !P.car || Math.abs(P.car.v) <= 4 || Math.hypot(n.g.position.x - P.x, n.g.position.z - P.z) >= 2.3) continue;
@@ -7175,6 +7546,37 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     }
     if (msgTimer > 0 && (msgTimer -= dt) <= 0) $("msg").style.opacity = 0;
   }
+  var heli = null;
+  function heliHit() {
+    if (P.dead > 0 || P.cell > 0 || P.safe > 0 || P.y > 200) return;
+    if (P.car) {
+      wreck(P.car, 15);
+      return;
+    }
+    P.hp = Math.max(0, P.hp - 12);
+    saveHp();
+    if (P.hp > 0) say(`از هلیکوپتر تیر خوردی! جان: ${Math.ceil(P.hp).toLocaleString("fa")}`);
+    else faint("با تیر پلیس کشته شدی");
+  }
+  function updateHeli(dt) {
+    heli ||= window.createHeli({ THREE: THREE5, scene, groundH, colliders, say, announce: () => gang.announce(),
+      pads: [[-24, 4], [-28, 14], [28, -4], [-28, -6], [0, -30]].map(([x, z]) => ({ x: STATION.x + x, z: STATION.z + 15 + z })),
+      crash: () => faint("هلیکوپتر سقوط کرد و کشته شدی"), hit: heliHit, shoot: (name) => gang.shoot(name) });
+    if (heli.flying && (jobs.id !== "police" || P.dead > 0 || P.cell > 0 || P.car || P.ride)) heli.leave();
+    const wanted = [], pilots = [];
+    if (police.state.stars >= 4 && !(P.dead > 0) && !(P.cell > 0) && P.y < 200) wanted.push({ key: "me", x: P.x, y: P.y, z: P.z });
+    for (const o of net?.others.values() || []) {
+      const p = (o.car ? o.car.g : o.g).position;
+      if (o.target[18] >= 4) wanted.push({ key: o.name, x: p.x, y: p.y, z: p.z });
+      const flying = gang.isFlying(o.name);
+      if (flying) pilots.push({ x: p.x, y: p.y, z: p.z, yaw: o.g.rotation.y });
+      if (flying) o.g.visible = false;
+    }
+    heli.update(dt, P, jobs.id === "police", wanted, pilots);
+    if (heli.flying) hero.visible = false;
+    else if (heli.wasFlying) hero.visible = true;
+    heli.wasFlying = heli.flying;
+  }
   var sky = new THREE5.Color();
   var DAY2 = new THREE5.Color(9422830);
   var DUSK = new THREE5.Color(15241818);
@@ -7184,11 +7586,13 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
   function view(dt) {
     clockT = (Date.now() / 24e4 + 0.1) % 1;
     const e = Math.cos((clockT - 0.15) * Math.PI * 2), day = THREE5.MathUtils.clamp(e * 1.5 + 0.5, 0, 1);
+    // برای سبک ماندن، وسایل دور از بازیکن رسم نمی‌شوند
+    for (const m of decoMeshes) m.visible = m.boundingSphere.center.distanceTo(camera.position) - m.boundingSphere.radius < (m.geometry.attributes.position.count > 9000 ? 90 : 160);
     sky.copy(NIGHT).lerp(DAY2, day).lerp(DUSK, Math.max(0, 1 - Math.abs(e + 0.1) * 2.5) * 0.8);
     scene.background.copy(sky);
     scene.fog.color.copy(sky);
-    hemi.intensity = 0.7 + day * 0.9;
-    sun.intensity = 0.2 + day * 1.6;
+    hemi.intensity = 0.7 + day * 0.45;
+    sun.intensity = 0.2 + day * 2.4;
     $("map").style.display = home.inside ? "none" : "";
     if (!!home.inside !== indoors) {
       indoors = !!home.inside;
@@ -7207,7 +7611,7 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       return camera.lookAt(P.x + Math.sin(camYaw) * Math.cos(p), y - Math.sin(p), P.z + Math.cos(camYaw) * Math.cos(p));
     }
     const ty = P.y + (P.car ? 2 : 1.6), cp = Math.cos(camPitch);
-    let d = camDist + (P.car ? 2 : 0);
+    let d = camDist + (P.car ? 2 : heli?.flying ? 8 : 0);
     for (let s = 1.5; s <= d; s += 0.5) {
       const x = P.x - Math.sin(camYaw) * cp * s, z = P.z - Math.cos(camYaw) * cp * s;
       if (collide(x, z, 0.3, ty + Math.sin(camPitch) * s)) {
@@ -7408,15 +7812,19 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
     const dt = Math.min(0.05, (now - last) / 1e3);
     last = now;
     if (!paused) {
-      for (let i = 0; i < 2; i++) update(dt / 2);
+      const steps = dt > 0.025 ? 2 : 1;
+      for (let i = 0; i < steps; i++) update(dt / steps);
     } else if (net) stepWorld(dt);
     beam.rotation.y += dt;
-    // Keep the shadow frustum centered on the active neighborhood as the player travels.
-    sun.position.set(P.x - 180, 260, P.z + 120);
-    sun.target.position.set(P.x, 0, P.z);
-    sun.target.updateMatrixWorld();
+    // سایه هر دو فریم یک بار به‌روز می‌شود
+    if (++frameNo % 2 === 0) {
+      sun.position.set(P.x - 180, 260, P.z + 120);
+      sun.target.position.set(P.x, 0, P.z);
+      sun.target.updateMatrixWorld();
+      renderer.shadowMap.needsUpdate = true;
+    }
     view(paused ? 0 : dt);
-    hud();
+    if (frameNo % 3 === 0) hud();
     showLights();
     renderer.render(scene, camera);
   });
