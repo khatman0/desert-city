@@ -48,6 +48,13 @@ window.HOUSES = (() => {
   function house(api, x, z, w, d, front) {
     const { box, add, solid, rnd, pick, THREE } = api;
     const floors = 1 + Math.floor(rnd() * 3), h = 1 + floors * 3, color = pick(WALLS), k = kit(api, x, z, w, d);
+    if (window.CITY_MODELS?.houses) {
+      rnd(); // ترتیب عددهای تصادفی مثل قبل بماند
+      (window.HOUSE_SPOTS ||= []).push({ x, z, w, d, front });
+      k.door(front > 0 ? 0 : Math.PI, 0);
+      solid(x, z, w + 0.2, d + 0.2, 7);
+      return;
+    }
     box(w, h, d, color, x, h / 2, z);
     box(w + 0.2, 0.7, d + 0.2, BRICK, x, 0.35, z);
     for (let f = 1; f < floors; f++) box(w + 0.16, 0.18, d + 0.16, TRIM, x, 0.75 + f * 3, z);
@@ -81,6 +88,13 @@ window.HOUSES = (() => {
     const { box, add, solid, disc, THREE } = api;
     const color = [0xf0dfb8, 0xe8c9a0, 0xd8e0d0, 0xe9c4b2][index % 4], L = 6.6;
     const at = d => z + front * d;                    // d > 0 goes towards the street
+    if (window.CITY_MODELS?.houses) {
+      const bz = at(-2.5);
+      (window.HOUSE_SPOTS ||= []).push({ x, z: bz, w: 11, d: 8, front });
+      kit(api, x, bz, 11, 8).door(front > 0 ? 0 : Math.PI, 0);
+      solid(x, bz, 11.2, 8.2, 7);
+      return { x, z: at(L + 0.45), sign: 3.9 };
+    }
     const wall = (cx, cz, w, d) => {
       box(w, 2.1, d, color, cx, 1.05, cz); box(w + 0.15, 0.22, d + 0.15, BRICK, cx, 2.2, cz); solid(cx, cz, w, d, 2.3);
     };
