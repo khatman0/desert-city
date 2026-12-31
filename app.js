@@ -4082,11 +4082,22 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
       return d;
     };
     const N = 9, P4 = [];
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) P4.push({ x: -2150 + i * 137, z: -1300 + j * 137 });
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const inner = i > 0 && i < N - 1 && j > 0 && j < N - 1;
+      P4.push({ x: -2150 + i * 137 + (inner ? (rand() - 0.5) * 84 : 0), z: -1300 + j * 137 + (inner ? (rand() - 0.5) * 84 : 0) });
+    }
+    // خیابان‌های خمیده: هر خیابان از وسط کمی کج می‌شود
+    const street = (a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), k = (rand() - 0.5) * 44;
+      const m = { x: (a.x + b.x) / 2 - dz / len * k, z: (a.z + b.z) / 2 + dx / len * k };
+      seg(a, m, 9).hw = true;
+      seg(m, b, 9).hw = true;
+    };
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const n = i * N + j;
-      if (i < N - 1) seg(P4[n], P4[n + N], 9).grid = true;
-      if (j < N - 1) seg(P4[n], P4[n + 1], 9).grid = true;
+      if (i < N - 1) street(P4[n], P4[n + N]);
+      if (j < N - 1 && (i === 0 || i === N - 1 || (i * 3 + j * 5) % 7 > 1)) street(P4[n], P4[n + 1]);
+      if (i < N - 1 && j < N - 1 && ((i === j && i > 0) || (i + j * 2) % 11 === 4)) street(P4[n], P4[n + N + 1]);
     }
     const paths = [];
     const winding = (c, main = false) => {
@@ -4887,36 +4898,44 @@ ${fa3(a)} چک‌پول ۱۰۰ هزاری، ${fa3(b)} تا ۵۰ هزاری، ${f
         for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) if (W4.dist(x - w / 2 + u * w / 6, z - d / 2 + v * d / 6) < 2) return false;
         return !colliders.some((c) => x + w / 2 > c.x0 && x - w / 2 < c.x1 && z + d / 2 > c.z0 && z - d / 2 < c.z1);
       };
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-        const cx = -2150 + (i + 0.5) * 137, cz = -1300 + (j + 0.5) * 137, park = (i === 3 || i === 4) && j === 3;
-        box2(119, 0.02, 119, park ? 4880965 : 9605778, cx, 5e-3, cz);
-        for (let u = -55; u <= 55; u += 10) for (const s of [-1, 1]) for (const [x, z, w, d, kx, kz] of [[cx + u, cz + s * 57, 10, 5, 0, s], [cx + s * 57, cz + u, 5, 10, s, 0]]) {
-          if (W4.dist(x, z) < 0.5) continue;
-          box2(w, 0.16, d, 12172480, x, 0.05, z);
-          box2(kx ? 0.4 : w, 0.24, kz ? 0.4 : d, u % 20 ? 15658734 : 5592405, x + kx * 2.4, 0.08, z + kz * 2.4);
-          if (u % 20 === 5) {
-            box2(0.2, 5, 0.2, 3818074, x, 2.5, z);
-            box2(0.9, 0.3, 0.9, 16774064, x, 5.1, z);
-          }
+      // پیاده‌رو و چراغ کنار هر خیابان شهر چهارم
+      W4.segs.forEach(({ a, b, half }, k) => {
+        if (half !== 9 || a.x > -990 || b.x > -990 || a.z > -140) return;
+        const len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+        add(new THREE5.BoxGeometry(25, 0.04, len + 7).rotateY(yaw), 12172480, x, -0.012 + k % 7 * 1e-3, z);
+        const lx = x + Math.cos(yaw) * 11, lz = z - Math.sin(yaw) * 11;
+        if (W4.dist(lx, lz) > 1) {
+          box2(0.2, 5, 0.2, 3818074, lx, 2.5, lz);
+          box2(0.9, 0.3, 0.9, 16774064, lx, 5.1, lz);
         }
-        for (const u of [-27, 27]) for (const v of [-27, 27]) {
-          const x = cx + u, z = cz + v;
-          if (park) {
-            if (clear(x, z, 6, 6)) {
-              box2(0.8, 3, 0.8, 7031340, x, 1.5, z);
-              box2(5, 4, 5, 3046706, x, 5, z);
-              solid(x, z, 1, 1, 6);
-            }
-            continue;
+      });
+      // ساختمان‌ها نامنظم: برج در مرکز، آپارتمان دورش، خانه‌ی کوتاه در حاشیه، و یک پارک بزرگ
+      const walls = [14268037, 13215372, 11887434, 15128749, 10128784];
+      for (let gx = -2130; gx < -1060; gx += 26) for (let gz = -1280; gz < -210; gz += 26) {
+        const x = gx + (rand() - 0.5) * 12, z = gz + (rand() - 0.5) * 12;
+        const r = Math.hypot(x + 1602, z + 752) / 600;
+        if (Math.hypot(x + 1850, z + 500) < 150) {
+          if (clear(x, z, 7, 7)) {
+            box2(0.8, 3, 0.8, 7031340, x, 1.5, z);
+            box2(5, 4, 5, 3046706, x, 5, z);
+            solid(x, z, 1, 1, 6);
           }
-          const w = 34 + rand() * 10, d = 34 + rand() * 10;
-          if (!clear(x, z, w, d)) continue;
-          const mid = Math.max(0, 1 - Math.hypot(i - 3.5, j - 3.5) / 5), h = 18 + rand() * 25 + mid * mid * rand() * 90;
-          box2(w, h, d, glass[Math.floor(rand() * glass.length)], x, h / 2, z);
+          continue;
+        }
+        if (rand() < 0.08) continue;
+        const tall = r < 0.45, low = r > 0.85;
+        const w = (tall ? 18 : low ? 11 : 15) + rand() * (tall ? 12 : low ? 8 : 12), d = (tall ? 18 : low ? 11 : 15) + rand() * (tall ? 12 : low ? 8 : 12);
+        if (!clear(x, z, w + 4, d + 4)) continue;
+        const h = tall ? 35 + rand() * rand() * 110 : low ? 4 + rand() * 5 : 12 + rand() * 18;
+        box2(w, h, d, low ? walls[Math.floor(rand() * walls.length)] : glass[Math.floor(rand() * glass.length)], x, h / 2, z);
+        if (low) {
+          add(new THREE5.ConeGeometry(Math.max(w, d) * 0.72, 3.5, 4).rotateY(Math.PI / 4), 10438196, x, h + 1.7, z);
+          box2(2, 2.6, 0.2, 5388830, x, 1.3, z + d / 2 + 0.1);
+        } else {
           for (let y = 5; y < h - 2; y += 5) box2(w + 0.2, 1.8, d + 0.2, 2306365, x, y, z);
-          box2(w * 0.5, 4, d * 0.5, 9080212, x, h + 2, z);
-          solid(x, z, w, d, h);
+          box2(w * (0.3 + rand() * 0.4), 2 + rand() * 6, d * 0.5, 9080212, x, h + 2, z);
         }
+        solid(x, z, w, d, h);
       }
     }
     const C = CITY_C;
